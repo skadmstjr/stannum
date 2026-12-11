@@ -223,12 +223,12 @@ html, body {
 /* + 메뉴: 주기율표 원소 칸 모양 (Stannum = 원소 Sn) */
 .petal {
   position: absolute;
-  width: 58px;
-  height: 62px;
+  width: 56px;
+  height: 58px;
   padding: 0;
   transform: translate(-50%, -50%);
   display: grid;
-  grid-template-rows: 14px 1fr 14px;
+  grid-template-rows: 16px 1fr 10px;
   border: 1px solid rgba(20, 20, 22, 0.14);
   border-top: 2px solid var(--point);
   border-radius: 6px;
@@ -247,13 +247,8 @@ html, body {
 }
 .petal .nm {
   align-self: center;
-  font: 600 15px/1 var(--font);
-  letter-spacing: 0.02em;
-}
-.petal .sc {
-  font: 9.5px/1 var(--font);
-  letter-spacing: 0.08em;
-  color: var(--sub);
+  font: 600 20px/1 var(--font);
+  letter-spacing: 0.01em;
 }
 .petal:hover {
   background: var(--point);
@@ -262,7 +257,7 @@ html, body {
   transform: translate(-50%, calc(-50% - 2px));
   box-shadow: 0 10px 24px rgba(224, 112, 63, 0.35);
 }
-.petal:hover .no, .petal:hover .sc { color: rgba(255, 255, 255, 0.85); }
+.petal:hover .no { color: rgba(255, 255, 255, 0.85); }
 @keyframes pop {
   from { transform: translate(-50%, -50%) scale(0.4); opacity: 0; }
   to { transform: translate(-50%, -50%) scale(1); opacity: 1; }

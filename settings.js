@@ -5,10 +5,11 @@ const list = $('presets');
 const rowTpl = $('preset-row');
 let defaults = null;
 
-function addRow(p = { id: '', name: '', scope: 'around', prompt: '' }) {
+function addRow(p = { id: '', name: '', symbol: '', scope: 'around', prompt: '' }) {
   const row = rowTpl.content.firstElementChild.cloneNode(true);
   row.dataset.id = p.id || `p${Date.now()}${Math.floor(Math.random() * 1000)}`;
   row.querySelector('.name').value = p.name;
+  row.querySelector('.symbol').value = p.symbol || '';
   row.querySelector('.scope').value = p.scope;
   row.querySelector('.prompt').value = p.prompt;
   row.querySelector('.up').addEventListener('click', () => {
@@ -45,6 +46,7 @@ function collect() {
     presets: [...list.children].map((row) => ({
       id: row.dataset.id,
       name: row.querySelector('.name').value,
+      symbol: row.querySelector('.symbol').value,
       scope: row.querySelector('.scope').value,
       prompt: row.querySelector('.prompt').value,
     })),

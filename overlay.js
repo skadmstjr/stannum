@@ -403,7 +403,7 @@ function slashItems() {
   const m = c.input.value.match(/^\/(\S*)$/);
   if (!m) return [];
   const q = m[1].toLowerCase();
-  return state.presets.filter((p) => p.name.toLowerCase().startsWith(q));
+  return state.presets.filter((p) => p.name.toLowerCase().startsWith(q) || (p.symbol || '').toLowerCase().startsWith(q));
 }
 function renderSlash() {
   const c = state.composer;
@@ -415,7 +415,7 @@ function renderSlash() {
   items.forEach((p, i) => {
     const row = el('button', `cmd${i === c.slashIndex ? ' sel' : ''}`);
     const name = el('span', 'cmd-name');
-    name.textContent = `/${p.name}`;
+    name.textContent = p.symbol ? `/${p.name} · ${p.symbol}` : `/${p.name}`;
     const desc = el('span', 'cmd-desc');
     desc.textContent = p.prompt || '';
     row.append(name, desc);
@@ -436,7 +436,8 @@ function submitFromInput() {
   const v = c.input.value.trim();
   const m = v.match(/^\/(\S+)\s*([\s\S]*)$/);
   if (m) {
-    const preset = state.presets.find((p) => p.name.toLowerCase() === m[1].toLowerCase());
+    const key = m[1].toLowerCase();
+    const preset = state.presets.find((p) => p.name.toLowerCase() === key || (p.symbol || '').toLowerCase() === key);
     if (!preset) { toast(`/${m[1]} 기능이 없습니다. +를 눌러 기능 목록을 확인하세요.`); return; }
     submit(preset.id, m[2].trim());
     return;
@@ -477,16 +478,14 @@ function toggleRadial() {
   items.forEach((p, i) => {
     const a = n === 1 ? 0 : -spread / 2 + (spread * i) / (n - 1);
     const rad = ((base + a) * Math.PI) / 180;
-    // 주기율표 칸처럼: 왼쪽 위 번호는 누르면 바로 실행되는 키, 가운데는 기능 이름, 아래는 보내는 범위
+    // 주기율표 칸처럼: 왼쪽 위 번호는 누르면 바로 실행되는 키, 가운데는 원소 기호처럼 쓴 기능 기호
     const b = el('button', 'petal interactive');
     const no = el('span', 'no');
     no.textContent = i < 9 ? String(i + 1) : '';
     const nm = el('span', 'nm');
-    nm.textContent = p.name;
-    const sc = el('span', 'sc');
-    sc.textContent = p.id === '__settings' ? '' : (p.scope === 'screen' ? '전체' : '주변');
-    b.append(no, nm, sc);
-    b.title = p.prompt || '';
+    nm.textContent = p.symbol || p.name;
+    b.append(no, nm);
+    b.title = p.id === '__settings' ? '' : `${p.name} · ${p.prompt || ''}`;
     b.style.left = `${cx + R * Math.cos(rad)}px`;
     b.style.top = `${cy + R * Math.sin(rad)}px`;
     b.style.animationDelay = `${i * 22}ms`;

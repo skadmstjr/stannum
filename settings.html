@@ -59,7 +59,7 @@
       <h2>빠른 기능</h2>
       <button id="reset" class="ghost" type="button">기본값으로 되돌리기</button>
     </div>
-    <p class="help">+ 버튼을 누르면 펼쳐지는 기능입니다. 이름은 원 안에 들어가도록 네 글자 이내로 쓰세요.</p>
+    <p class="help">+ 버튼을 누르면 펼쳐지는 기능입니다. 칸에는 기호가 크게 표시되고, /이름이나 /기호로도 부를 수 있습니다.</p>
     <div id="presets"></div>
     <button id="add" class="ghost wide" type="button">기능 추가</button>
   </section>
@@ -74,6 +74,7 @@
     <div class="preset">
       <div class="preset-top">
         <input class="name" type="text" maxlength="4" placeholder="이름">
+        <input class="symbol" type="text" maxlength="3" placeholder="기호" title="+ 메뉴 칸에 원소 기호처럼 크게 표시됩니다. /명령으로도 쓸 수 있습니다.">
         <select class="scope">
           <option value="around">클릭한 주변</option>
           <option value="screen">화면 전체</option>
