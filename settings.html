@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self'; script-src 'self'; font-src 'self'">
+  <title>Stannum 설정</title>
+  <link rel="stylesheet" href="fonts/fonts.css">
+  <link rel="stylesheet" href="settings.css">
+</head>
+<body>
+  <header>
+    <span class="mark">※</span>
+    <h1>Stannum 설정</h1>
+  </header>
+
+  <section>
+    <h2>기본</h2>
+    <label class="field">
+      <span class="label">단축키</span>
+      <input id="hotkey" type="text" readonly>
+      <span class="help">입력칸을 누른 뒤 원하는 키 조합을 누르세요.</span>
+    </label>
+    <label class="field">
+      <span class="label">글꼴</span>
+      <select id="font">
+        <option value="orbit">Orbit · 미래적인 느낌</option>
+        <option value="pretendard">Pretendard · 깔끔한 느낌</option>
+        <option value="system">맑은 고딕 · 윈도우 기본</option>
+      </select>
+      <span class="help">화면에 뜨는 답변과 입력 바에 쓰는 글꼴입니다.</span>
+    </label>
+    <label class="field">
+      <span class="label">Claude Code 실행 경로</span>
+      <input id="claudePath" type="text" spellcheck="false">
+      <span class="help">보통은 claude 그대로 두면 됩니다.</span>
+    </label>
+    <label class="field">
+      <span class="label">모델</span>
+      <input id="model" type="text" spellcheck="false" placeholder="기본값">
+      <span class="help">비워 두면 Claude Code 기본 모델을 씁니다. haiku를 넣으면 답이 더 빨리 옵니다.</span>
+    </label>
+    <div class="field">
+      <span class="label">주변 캡처 크기</span>
+      <div class="size">
+        <input id="aw" type="number" min="200" max="4000" step="10">
+        <span>×</span>
+        <input id="ah" type="number" min="150" max="4000" step="10">
+      </div>
+      <span class="help">클릭한 지점을 가운데 두고 이 크기만큼 잘라서 보냅니다.</span>
+    </div>
+  </section>
+
+  <section>
+    <div class="section-head">
+      <h2>빠른 기능</h2>
+      <button id="reset" class="ghost" type="button">기본값으로 되돌리기</button>
+    </div>
+    <p class="help">+ 버튼을 누르면 펼쳐지는 기능입니다. 이름은 원 안에 들어가도록 네 글자 이내로 쓰세요.</p>
+    <div id="presets"></div>
+    <button id="add" class="ghost wide" type="button">기능 추가</button>
+  </section>
+
+  <footer>
+    <button id="quit" class="ghost" type="button">Stannum 끄기</button>
+    <span id="status"></span>
+    <button id="save" class="primary" type="button">저장</button>
+  </footer>
+
+  <template id="preset-row">
+    <div class="preset">
+      <div class="preset-top">
+        <input class="name" type="text" maxlength="4" placeholder="이름">
+        <select class="scope">
+          <option value="around">클릭한 주변</option>
+          <option value="screen">화면 전체</option>
+        </select>
+        <div class="tools">
+          <button class="up" type="button" title="위로">↑</button>
+          <button class="down" type="button" title="아래로">↓</button>
+          <button class="del" type="button" title="삭제">삭제</button>
+        </div>
+      </div>
+      <textarea class="prompt" rows="2" placeholder="이 기능을 누르면 보낼 요청을 쓰세요"></textarea>
+    </div>
+  </template>
+
+  <script src="settings.js"></script>
+</body>
+</html>

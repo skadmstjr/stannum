@@ -1,0 +1,476 @@
+// 주석 — 메인 프로세스
+// 단축키 → 화면 캡처 → 오버레이에서 지점 선택 → Claude Code(-p) 호출 → 말풍선 표시
+
+const {
+  app, BrowserWindow, globalShortcut, screen, desktopCapturer,
+  ipcMain, Tray, Menu, nativeImage, clipboard,
+} = require('electron');
+const path = require('path');
+const fs = require('fs');
+const os = require('os');
+const { spawn, exec } = require('child_process');
+
+const DEFAULT_CONFIG = {
+  hotkey: 'Alt+Q',
+  font: 'orbit',
+  claudePath: 'claude',
+  model: '',
+  aroundSize: { width: 900, height: 560 },
+  presets: [
+    { id: 'p1', name: '설명', scope: 'around', prompt: '가리킨 부분이 무엇인지, 무슨 뜻인지 쉽게 설명해 주세요.' },
+    { id: 'p2', name: '번역', scope: 'around', prompt: '가리킨 부분의 글을 자연스러운 한국어로 번역해 주세요. 이미 한국어라면 영어로 번역해 주세요.' },
+    { id: 'p3', name: '요약', scope: 'screen', prompt: '화면 전체 내용을 세 줄로 요약해 주세요.' },
+    { id: 'p4', name: '풀이', scope: 'around', prompt: '가리킨 문제의 답과 풀이 과정을 단계별로 알려 주세요.' },
+    { id: 'p5', name: '검토', scope: 'around', prompt: '가리킨 글이나 코드에서 틀린 점이나 고칠 점을 찾아 주세요. 고친 버전을 새로 쓰지 말고 문제만 짚어 주세요.' },
+  ],
+};
+
+const CAPTURE_DIR = path.join(os.tmpdir(), 'stannum');
+const LOG_FILE = path.join(__dirname, 'stannum-log.txt');
+
+// 문제가 생겼을 때 원인을 볼 수 있도록 앱 폴더에 기록을 남긴다
+function log(...parts) {
+  const line = parts.map((p) => (p instanceof Error ? p.stack : typeof p === 'string' ? p : JSON.stringify(p))).join(' ');
+  try { fs.appendFileSync(LOG_FILE, `[${new Date().toLocaleString('ko-KR')}] ${line}\n`, 'utf8'); } catch { /* 무시 */ }
+}
+process.on('uncaughtException', (e) => log('오류', e));
+process.on('unhandledRejection', (e) => log('오류(비동기)', e));
+const CLAUDE_TIMEOUT_MS = 180000;
+
+let config;
+let overlay = null;
+let settingsWin = null;
+let tray = null;
+let overlayDisplayId = null;
+let lastCapture = null; // { image, display }
+let busyCapturing = false;
+
+// ---------- 설정 ----------
+function configPath() {
+  return path.join(app.getPath('userData'), 'config.json');
+}
+
+function loadConfig() {
+  // 예전 이름(주석)으로 쓰던 설정이 있으면 그대로 가져온다
+  const legacy = path.join(app.getPath('appData'), '주석', 'config.json');
+  try {
+    if (!fs.existsSync(configPath()) && fs.existsSync(legacy)) {
+      fs.mkdirSync(path.dirname(configPath()), { recursive: true });
+      fs.copyFileSync(legacy, configPath());
+    }
+  } catch { /* 무시 */ }
+  try {
+    const raw = JSON.parse(fs.readFileSync(configPath(), 'utf8'));
+    return { ...structuredClone(DEFAULT_CONFIG), ...raw };
+  } catch {
+    return structuredClone(DEFAULT_CONFIG);
+  }
+}
+
+function saveConfig(c) {
+  fs.mkdirSync(path.dirname(configPath()), { recursive: true });
+  fs.writeFileSync(configPath(), JSON.stringify(c, null, 2), 'utf8');
+}
+
+function registerHotkey(accel) {
+  globalShortcut.unregisterAll();
+  try {
+    const ok = globalShortcut.register(accel, startAsk);
+    log('단축키 등록', accel, ok ? '성공' : '실패');
+    return ok;
+  } catch (e) {
+    log('단축키 등록 오류', accel, e);
+    return false;
+  }
+}
+
+// ---------- 창 ----------
+function createOverlay() {
+  overlay = new BrowserWindow({
+    show: false,
+    frame: false,
+    transparent: true,
+    backgroundColor: '#00000000',
+    resizable: false,
+    movable: false,
+    minimizable: false,
+    maximizable: false,
+    fullscreenable: false,
+    skipTaskbar: true,
+    alwaysOnTop: true,
+    hasShadow: false,
+    webPreferences: {
+      preload: path.join(__dirname, 'preload.js'),
+      contextIsolation: true,
+      nodeIntegration: false,
+    },
+  });
+  overlay.setAlwaysOnTop(true, 'screen-saver');
+  overlay.setIgnoreMouseEvents(true, { forward: true });
+  overlay.loadFile('overlay.html');
+  overlay.webContents.on('console-message', (...args) => {
+    const msg = typeof args[0] === 'object' && args[0].message ? args[0].message : args[2];
+    log('오버레이', msg);
+  });
+  overlay.webContents.on('render-process-gone', (_e, d) => log('오버레이 종료', d));
+
+  // 화면 파일을 고치면 앱을 껐다 켜지 않아도 바로 반영되게 한다
+  let reloadTimer;
+  try {
+    fs.watch(__dirname, (_ev, name) => {
+      if (!name || !/^overlay\.(css|js|html)$/.test(name)) return;
+      clearTimeout(reloadTimer);
+      reloadTimer = setTimeout(() => {
+        log('화면 다시 불러옴', name);
+        overlay.webContents.reloadIgnoringCache();
+      }, 300);
+    });
+  } catch (e) { log('파일 감시 실패', e); }
+}
+
+function openSettings() {
+  if (settingsWin && !settingsWin.isDestroyed()) {
+    settingsWin.show();
+    settingsWin.focus();
+    return;
+  }
+  settingsWin = new BrowserWindow({
+    width: 720,
+    height: 760,
+    title: 'Stannum 설정',
+    autoHideMenuBar: true,
+    icon: path.join(__dirname, 'icon.png'),
+    webPreferences: {
+      preload: path.join(__dirname, 'preload.js'),
+      contextIsolation: true,
+      nodeIntegration: false,
+    },
+  });
+  settingsWin.loadFile('settings.html');
+}
+
+function createTray() {
+  tray = new Tray(nativeImage.createFromPath(path.join(__dirname, 'icon.png')));
+  tray.setToolTip(`Stannum · ${config.hotkey}`);
+  tray.setContextMenu(Menu.buildFromTemplate([
+    { label: '설정 열기', click: openSettings },
+    { label: '주석 모두 지우기', click: () => overlay && overlay.webContents.send('clear') },
+    { type: 'separator' },
+    { label: '종료', click: () => app.quit() },
+  ]));
+  tray.on('click', openSettings);
+}
+
+// ---------- 캡처 ----------
+const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+
+async function captureDisplay(display) {
+  const scale = display.scaleFactor || 1;
+  const size = {
+    width: Math.round(display.bounds.width * scale),
+    height: Math.round(display.bounds.height * scale),
+  };
+  const sources = await desktopCapturer.getSources({ types: ['screen'], thumbnailSize: size });
+  const src = sources.find((s) => s.display_id === String(display.id)) || sources[0];
+  if (!src || src.thumbnail.isEmpty()) throw new Error('화면을 캡처하지 못했습니다.');
+  return src.thumbnail;
+}
+
+async function startAsk() {
+  if (busyCapturing) return;
+  busyCapturing = true;
+  log('단축키 눌림');
+  try {
+    const point = screen.getCursorScreenPoint();
+    const display = screen.getDisplayNearestPoint(point);
+
+    // 이미 떠 있는 주석이 캡처에 찍히지 않도록 잠깐 숨긴다
+    if (overlay.isVisible()) {
+      overlay.hide();
+      await wait(150);
+    }
+
+    const image = await captureDisplay(display);
+    log('캡처', image.getSize());
+    lastCapture = { image, display };
+
+    if (overlayDisplayId !== display.id) {
+      overlay.webContents.send('clear');
+      overlay.setBounds(display.bounds);
+      overlayDisplayId = display.id;
+    }
+
+    overlay.show();
+    overlay.setIgnoreMouseEvents(false);
+    overlay.focus();
+    overlay.webContents.send('pick-mode', {
+      presets: config.presets.map((p) => ({ id: p.id, name: p.name })),
+      font: config.font,
+      cursor: { x: point.x - display.bounds.x, y: point.y - display.bounds.y },
+    });
+  } catch (e) {
+    log('캡처 오류', e);
+    if (overlay) {
+      overlay.show();
+      overlay.webContents.send('toast', e.message || String(e));
+    }
+  } finally {
+    busyCapturing = false;
+  }
+}
+
+function cleanupOldCaptures() {
+  try {
+    const dayAgo = Date.now() - 24 * 3600 * 1000;
+    for (const f of fs.readdirSync(CAPTURE_DIR)) {
+      if (!f.startsWith('capture-')) continue;
+      const p = path.join(CAPTURE_DIR, f);
+      if (fs.statSync(p).mtimeMs < dayAgo) fs.unlinkSync(p);
+    }
+  } catch { /* 폴더가 없으면 무시 */ }
+}
+
+// ---------- Claude Code ----------
+const ANSWER_STYLE = [
+  '[답변 방식]',
+  '- 답은 화면 위 작은 말풍선에 표시됩니다. 핵심만 짧게 쓰고, 필요하면 짧은 목록을 쓰세요.',
+  '- 이미지를 열었다는 말이나 작업 과정 설명은 쓰지 마세요.',
+  '- 사용자가 다른 언어를 요청하지 않으면 한국어로 답하세요.',
+].join('\n');
+
+function buildPrompt(task, file, px, py, scope) {
+  const target = scope === 'screen'
+    ? '화면 전체가 질문의 대상입니다. 가리킨 지점은 참고만 하세요.'
+    : '가리킨 지점 바로 주변의 내용이 질문의 대상입니다.';
+  return [
+    task,
+    '',
+    '[화면 정보]',
+    `- 캡처 이미지: ./${file} (먼저 Read 도구로 이 이미지를 열어서 보세요)`,
+    `- 사용자가 가리킨 지점: 이미지 기준 가로 ${px}px, 세로 ${py}px`,
+    `- ${target}`,
+    '',
+    ANSWER_STYLE,
+  ].join('\n');
+}
+
+function killTree(child) {
+  if (!child || child.exitCode !== null) return;
+  if (process.platform === 'win32') exec(`taskkill /pid ${child.pid} /T /F`);
+  else child.kill('SIGKILL');
+}
+
+// Claude Code를 스트리밍 모드로 실행해서 답이 만들어지는 대로 onEvent로 넘긴다
+function runClaude(prompt, sessionId, onEvent = () => {}) {
+  return new Promise((resolve) => {
+    const args = [
+      '-p', '--output-format', 'stream-json', '--verbose', '--include-partial-messages',
+      '--allowedTools', 'Read',
+    ];
+    if (config.model && /^[\w.\-:\[\]]+$/.test(config.model)) args.push('--model', config.model);
+    if (sessionId && /^[\w-]+$/.test(sessionId)) args.push('--resume', sessionId);
+
+    const exe = /\s/.test(config.claudePath) ? `"${config.claudePath}"` : config.claudePath;
+    let child;
+    try {
+      // 사용자 입력은 인자가 아니라 표준입력으로만 넘긴다
+      child = spawn(exe, args, { cwd: CAPTURE_DIR, shell: true, windowsHide: true });
+    } catch (e) {
+      resolve({ error: `Claude Code를 실행하지 못했습니다. ${e.message}` });
+      return;
+    }
+
+    let buf = '';
+    let final = null;
+    const err = [];
+    const tail = [];
+
+    const handleLine = (line) => {
+      if (!line.trim()) return;
+      let j;
+      try { j = JSON.parse(line); } catch { tail.push(line); return; }
+      if (j.type === 'stream_event' && j.event) {
+        const ev = j.event;
+        // 새 메시지가 시작되면 앞서 흘러나온 중간 말(도구 쓰기 전 혼잣말 등)은 지운다
+        if (ev.type === 'message_start') onEvent({ reset: true });
+        if (ev.type === 'content_block_delta' && ev.delta && ev.delta.type === 'text_delta') {
+          onEvent({ delta: ev.delta.text });
+        }
+      } else if (j.type === 'result') {
+        final = j;
+      }
+    };
+
+    child.stdout.on('data', (d) => {
+      buf += d.toString('utf8');
+      let i;
+      while ((i = buf.indexOf('\n')) >= 0) {
+        handleLine(buf.slice(0, i));
+        buf = buf.slice(i + 1);
+      }
+    });
+    child.stderr.on('data', (d) => err.push(d));
+
+    let timedOut = false;
+    const timer = setTimeout(() => { timedOut = true; killTree(child); }, CLAUDE_TIMEOUT_MS);
+
+    child.on('error', (e) => {
+      clearTimeout(timer);
+      resolve({ error: `Claude Code를 실행하지 못했습니다. ${e.message}` });
+    });
+
+    child.on('close', (code) => {
+      clearTimeout(timer);
+      handleLine(buf);
+      if (timedOut) {
+        resolve({ error: '답변이 너무 오래 걸려서 중단했습니다. 다시 시도하세요.' });
+        return;
+      }
+      if (final) {
+        if (final.is_error) resolve({ error: final.result || '오류가 발생했습니다.' });
+        else resolve({ text: final.result || '', sessionId: final.session_id });
+        return;
+      }
+      const stderr = Buffer.concat(err).toString('utf8').trim();
+      const detail = (stderr || tail.join('\n') || `종료 코드 ${code}`).slice(0, 600);
+      log('Claude Code 실패', detail);
+      resolve({ error: `Claude Code 응답을 읽지 못했습니다. 설정에서 실행 경로를 확인하세요.\n${detail}` });
+    });
+
+    child.stdin.on('error', () => {});
+    child.stdin.write(prompt, 'utf8');
+    child.stdin.end();
+  });
+}
+
+function streamTo(sender, reqId) {
+  return (ev) => {
+    if (!sender.isDestroyed()) sender.send('stream', { reqId, ...ev });
+  };
+}
+
+// ---------- IPC ----------
+ipcMain.on('set-ignore', (_e, ignore) => {
+  if (!overlay) return;
+  if (ignore) overlay.setIgnoreMouseEvents(true, { forward: true });
+  else overlay.setIgnoreMouseEvents(false);
+});
+
+ipcMain.on('copy', (_e, text) => clipboard.writeText(String(text || '')));
+ipcMain.on('open-settings', openSettings);
+ipcMain.on('quit', () => app.quit());
+
+ipcMain.handle('ask', async (e, req) => {
+  const cap = lastCapture;
+  if (!cap) return { error: '캡처한 화면이 없습니다. 단축키를 다시 누르세요.' };
+
+  const preset = req.presetId ? config.presets.find((p) => p.id === req.presetId) : null;
+  const question = String(req.question || '').trim();
+  if (!preset && !question) return { error: '질문을 입력하세요.' };
+
+  const scope = preset ? preset.scope : 'around';
+  const img = cap.image;
+  const { width: iw, height: ih } = img.getSize();
+  const k = iw / cap.display.bounds.width; // 논리 좌표 → 실제 픽셀
+
+  let rect;
+  if (scope === 'screen') {
+    rect = { x: 0, y: 0, width: iw, height: ih };
+  } else {
+    const w = Math.min(iw, Math.round(config.aroundSize.width * k));
+    const h = Math.min(ih, Math.round(config.aroundSize.height * k));
+    rect = {
+      x: clamp(Math.round(req.x * k - w / 2), 0, iw - w),
+      y: clamp(Math.round(req.y * k - h / 2), 0, ih - h),
+      width: w,
+      height: h,
+    };
+  }
+
+  const cropped = scope === 'screen' ? img : img.crop(rect);
+  fs.mkdirSync(CAPTURE_DIR, { recursive: true });
+  const file = `capture-${Date.now()}.png`;
+  fs.writeFileSync(path.join(CAPTURE_DIR, file), cropped.toPNG());
+
+  const px = Math.round(req.x * k - rect.x);
+  const py = Math.round(req.y * k - rect.y);
+
+  let task = preset ? preset.prompt : question;
+  if (preset && question) task += `\n추가 요청: ${question}`;
+
+  log('질문', preset ? preset.name : question, file);
+  const result = await runClaude(buildPrompt(task, file, px, py, scope), null, streamTo(e.sender, req.reqId));
+  log('응답', result.error ? `오류: ${result.error}` : `${(result.text || '').length}자`);
+  return result;
+});
+
+ipcMain.handle('follow-up', async (e, req) => {
+  const question = String(req.question || '').trim();
+  if (!question) return { error: '질문을 입력하세요.' };
+  return runClaude(`${question}\n\n${ANSWER_STYLE}`, req.sessionId, streamTo(e.sender, req.reqId));
+});
+
+ipcMain.handle('get-config', () => ({ config, defaults: DEFAULT_CONFIG }));
+
+ipcMain.handle('save-config', (_e, next) => {
+  const presets = (Array.isArray(next.presets) ? next.presets : [])
+    .map((p, i) => ({
+      id: String(p.id || `p${Date.now()}${i}`),
+      name: String(p.name || '').trim().slice(0, 4),
+      scope: p.scope === 'screen' ? 'screen' : 'around',
+      prompt: String(p.prompt || '').trim(),
+    }))
+    .filter((p) => p.name && p.prompt);
+
+  const candidate = {
+    hotkey: String(next.hotkey || '').trim() || DEFAULT_CONFIG.hotkey,
+    font: ['orbit', 'pretendard', 'system'].includes(next.font) ? next.font : 'orbit',
+    claudePath: String(next.claudePath || '').trim() || 'claude',
+    model: String(next.model || '').trim(),
+    aroundSize: {
+      width: clamp(Number(next.aroundSize?.width) || 900, 200, 4000),
+      height: clamp(Number(next.aroundSize?.height) || 560, 150, 4000),
+    },
+    presets,
+  };
+
+  if (!registerHotkey(candidate.hotkey)) {
+    registerHotkey(config.hotkey);
+    return { ok: false, error: `${candidate.hotkey}는 등록할 수 없습니다. 다른 프로그램이 쓰고 있거나 형식이 맞지 않습니다.` };
+  }
+
+  config = candidate;
+  saveConfig(config);
+  if (tray) tray.setToolTip(`Stannum · ${config.hotkey}`);
+  return { ok: true, config };
+});
+
+// ---------- 앱 ----------
+if (!app.requestSingleInstanceLock()) {
+  app.quit();
+} else {
+  app.on('second-instance', openSettings);
+
+  app.whenReady().then(() => {
+    log('시작', `electron ${process.versions.electron}`);
+    config = loadConfig();
+    fs.mkdirSync(CAPTURE_DIR, { recursive: true });
+    cleanupOldCaptures();
+    createOverlay();
+    createTray();
+
+    if (!registerHotkey(config.hotkey)) {
+      openSettings();
+    } else if (process.platform === 'win32') {
+      tray.displayBalloon({
+        title: 'Stannum이 실행되었습니다',
+        content: `${config.hotkey}를 누른 다음 질문할 곳을 클릭하세요.`,
+      });
+    }
+  });
+
+  // 오버레이가 항상 떠 있으므로 창이 모두 닫혀도 종료하지 않는다
+  app.on('window-all-closed', () => {});
+  app.on('will-quit', () => { log('종료'); globalShortcut.unregisterAll(); });
+}
