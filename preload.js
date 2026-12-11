@@ -1,4 +1,4 @@
-const { contextBridge, ipcRenderer } = require('electron');
+const { contextBridge, ipcRenderer, webUtils } = require('electron');
 
 contextBridge.exposeInMainWorld('stannum', {
   onPickMode: (cb) => ipcRenderer.on('pick-mode', (_e, data) => cb(data)),
@@ -9,6 +9,10 @@ contextBridge.exposeInMainWorld('stannum', {
   ask: (req) => ipcRenderer.invoke('ask', req),
   followUp: (req) => ipcRenderer.invoke('follow-up', req),
   copy: (text) => ipcRenderer.send('copy', text),
+  setRegion: (r) => ipcRenderer.invoke('set-region', r),
+  pickFiles: () => ipcRenderer.invoke('pick-files'),
+  pathForFile: (file) => { try { return webUtils.getPathForFile(file); } catch { return ''; } },
+  voiceTyping: () => ipcRenderer.send('voice-typing'),
   openSettings: () => ipcRenderer.send('open-settings'),
   quit: () => ipcRenderer.send('quit'),
   getConfig: () => ipcRenderer.invoke('get-config'),

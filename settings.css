@@ -40,6 +40,8 @@ section { padding: 20px 0; border-top: 1px solid var(--line); }
 .section-head h2 { margin: 0; }
 
 .field { display: grid; gap: 6px; margin-bottom: 16px; }
+.field.check { display: flex; align-items: center; gap: 8px; font-size: 13.5px; cursor: pointer; }
+.field.check input { width: 16px; height: 16px; accent-color: var(--point); }
 .label { font-weight: 600; font-size: 13px; }
 .help { color: var(--sub); font-size: 12.5px; margin: 6px 0 14px; }
 .field .help { margin: 0; }

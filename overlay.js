@@ -1,5 +1,13 @@
-// 주석 — 오버레이 화면
+// Stannum — 오버레이 화면
+//
+// 좌표계: 모든 주석은 "모니터 기준 좌표(stage 좌표)"로 배치한다.
+// 지점을 고를 때만 창이 모니터 전체를 덮고, 그 뒤에는 주석이 있는 영역만큼 창을 줄인다.
+// 창이 화면 전체를 덮고 있으면 크롬 같은 브라우저가 자기 창이 가려졌다고 보고
+// 화면 갱신(영상 재생 등)을 멈추기 때문이다. 창이 줄어든 만큼 #stage를 반대로 밀어서
+// 주석은 원래 자리에 그대로 보이게 한다.
+
 const api = window.stannum;
+const stage = document.getElementById('stage');
 const root = document.getElementById('root');
 const dim = document.getElementById('dim');
 const hint = document.getElementById('hint');
@@ -9,14 +17,84 @@ const SVG_NS = 'http://www.w3.org/2000/svg';
 
 const state = {
   picking: false,
-  composer: null,   // { x, y, marker, card, input, radial }
+  composer: null,   // { x, y, marker, card, input, radial, slash, files: [] }
   presets: [],
   dragging: null,   // { ann, dx, dy }
   annotations: new Set(),
+  autoSpeak: false,
 };
 
+const SCREEN = { w: window.screen.width, h: window.screen.height };
+const OFF = { x: 0, y: 0 }; // 지금 창이 모니터의 어디서부터 시작하는지
+let region = null;          // null이면 창이 모니터 전체(또는 숨김)
+
+function applyOffset() {
+  stage.style.left = `${-OFF.x}px`;
+  stage.style.top = `${-OFF.y}px`;
+  stage.style.width = `${SCREEN.w}px`;
+  stage.style.height = `${SCREEN.h}px`;
+}
+applyOffset();
+
+// 화면 좌표 ↔ stage 좌표
+const toStage = (cx, cy) => ({ x: cx + OFF.x, y: cy + OFF.y });
+function rectOf(node) {
+  const r = node.getBoundingClientRect();
+  return { left: r.left + OFF.x, top: r.top + OFF.y, right: r.right + OFF.x, bottom: r.bottom + OFF.y, width: r.width, height: r.height };
+}
+
+// ---------- 창 크기 조절 ----------
+const fullMode = () => state.picking || state.composer || state.dragging;
+
+async function useFullScreen() {
+  if (!region && OFF.x === 0 && OFF.y === 0) return;
+  region = null;
+  await api.setRegion({ x: 0, y: 0, w: SCREEN.w, h: SCREEN.h });
+  OFF.x = 0; OFF.y = 0;
+  applyOffset();
+}
+
+let regionTimer;
+function scheduleRegion() {
+  clearTimeout(regionTimer);
+  regionTimer = setTimeout(fitRegion, 120);
+}
+
+// 주석들이 차지하는 영역만 덮도록 창을 줄인다. 답이 길어져도 창을 계속 바꾸지 않게 최대 높이만큼 미리 잡아 둔다
+async function fitRegion() {
+  if (fullMode()) return;
+  if (!state.annotations.size) {
+    region = null;
+    await api.setRegion(null);
+    OFF.x = 0; OFF.y = 0;
+    applyOffset();
+    return;
+  }
+  let x1 = Infinity; let y1 = Infinity; let x2 = -Infinity; let y2 = -Infinity;
+  const maxNoteH = SCREEN.h * 0.64 + 40;
+  for (const ann of state.annotations) {
+    const r = rectOf(ann.card);
+    x1 = Math.min(x1, ann.x, r.left);
+    y1 = Math.min(y1, ann.y, r.top);
+    x2 = Math.max(x2, ann.x, r.right);
+    y2 = Math.max(y2, ann.y, r.top + Math.max(r.height, maxNoteH));
+  }
+  const pad = 20;
+  const next = {
+    x: Math.max(0, Math.floor(x1 - pad)),
+    y: Math.max(0, Math.floor(y1 - pad)),
+  };
+  next.w = Math.min(SCREEN.w, Math.ceil(x2 + pad)) - next.x;
+  next.h = Math.min(SCREEN.h, Math.ceil(y2 + pad)) - next.y;
+  if (region && region.x === next.x && region.y === next.y && region.w === next.w && region.h === next.h) return;
+  region = next;
+  await api.setRegion(next);
+  OFF.x = next.x; OFF.y = next.y;
+  applyOffset();
+}
+
 // ---------- 클릭 통과 제어 ----------
-// 주석이 없는 곳은 클릭이 아래 앱으로 그대로 지나가고, 말풍선 위에서만 오버레이가 마우스를 받는다
+// 주석이 없는 곳은 클릭이 아래 앱으로 그대로 지나가고, 주석 위에서만 마우스를 받는다
 let ignoring = true;
 api.setIgnore(true); // 새로고침된 직후에도 메인 프로세스와 상태를 맞춘다
 function setInteractive(on) {
@@ -28,8 +106,9 @@ function setInteractive(on) {
 window.addEventListener('mousemove', (e) => {
   if (state.dragging) {
     const { ann, dx, dy } = state.dragging;
-    ann.card.style.left = `${e.clientX - dx}px`;
-    ann.card.style.top = `${e.clientY - dy}px`;
+    const p = toStage(e.clientX, e.clientY);
+    ann.card.style.left = `${p.x - dx}px`;
+    ann.card.style.top = `${p.y - dy}px`;
     updateLink(ann);
     return;
   }
@@ -39,9 +118,16 @@ window.addEventListener('mousemove', (e) => {
 });
 
 window.addEventListener('mouseup', () => {
-  if (state.dragging) state.dragging.ann.card.classList.remove('dragging');
+  if (!state.dragging) return;
+  state.dragging.ann.card.classList.remove('dragging');
   state.dragging = null;
+  setInteractive(false);
+  scheduleRegion();
 });
+
+// 파일을 창에 떨어뜨렸을 때 그 파일을 열어 버리지 않도록 막는다
+window.addEventListener('dragover', (e) => e.preventDefault());
+window.addEventListener('drop', (e) => e.preventDefault());
 
 // ---------- 유틸 ----------
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
@@ -65,9 +151,9 @@ function positionNear(card, x, y) {
   const w = card.offsetWidth;
   const h = card.offsetHeight;
   let left = x + 18;
-  if (left + w > innerWidth - 8) left = x - 18 - w;
-  left = clamp(left, 8, innerWidth - w - 8);
-  const top = clamp(y - 22, 8, innerHeight - h - 8);
+  if (left + w > SCREEN.w - 8) left = x - 18 - w;
+  left = clamp(left, 8, SCREEN.w - w - 8);
+  const top = clamp(y - 22, 8, SCREEN.h - h - 8);
   card.style.left = `${left}px`;
   card.style.top = `${top}px`;
 }
@@ -79,6 +165,8 @@ function makeMarker(x, y) {
   root.append(m);
   return m;
 }
+
+const baseName = (p) => String(p).split(/[\\/]/).pop();
 
 // ---------- 마크다운(최소) ----------
 function esc(s) {
@@ -137,10 +225,50 @@ function md(src) {
   return html;
 }
 
+// 소리로 읽을 때는 마크다운 기호를 뺀다
+function plain(src) {
+  return String(src)
+    .replace(/```[\s\S]*?```/g, ' 코드 생략. ')
+    .replace(/[`*#>]/g, '')
+    .replace(/^\s*[-•]\s+/gm, '')
+    .replace(/\s+\n/g, '\n');
+}
+
+// ---------- 소리로 읽기 ----------
+let speakingAnn = null;
+function speak(ann, text) {
+  stopSpeaking();
+  const u = new SpeechSynthesisUtterance(plain(text));
+  const voices = speechSynthesis.getVoices();
+  const ko = voices.find((v) => /^ko/i.test(v.lang));
+  if (ko && /[가-힣]/.test(text)) u.voice = ko;
+  u.lang = ko && /[가-힣]/.test(text) ? ko.lang : (u.lang || 'ko-KR');
+  u.rate = 1.05;
+  u.onend = () => { if (speakingAnn === ann) setSpeakLabel(ann, false); speakingAnn = null; };
+  speakingAnn = ann;
+  setSpeakLabel(ann, true);
+  speechSynthesis.speak(u);
+}
+function stopSpeaking() {
+  if (speakingAnn) setSpeakLabel(speakingAnn, false);
+  speakingAnn = null;
+  speechSynthesis.cancel();
+}
+function setSpeakLabel(ann, on) {
+  const b = ann.card.querySelector('.speak');
+  if (b) b.textContent = on ? '멈춤' : '듣기';
+}
+
 // ---------- 지점 고르기 ----------
-api.onPickMode(({ presets, font }) => {
+api.onPickMode(({ presets, font, screen, autoSpeak }) => {
   state.presets = presets || [];
+  state.autoSpeak = !!autoSpeak;
   if (font) document.documentElement.dataset.font = font;
+  if (screen) { SCREEN.w = screen.w; SCREEN.h = screen.h; }
+  // 메인이 창을 모니터 전체로 펼쳐 둔 상태다
+  region = null;
+  OFF.x = 0; OFF.y = 0;
+  applyOffset();
   cancelComposer();
   state.picking = true;
   ignoring = false; // 메인에서 이미 마우스를 받도록 바꿔 둠
@@ -150,29 +278,72 @@ api.onPickMode(({ presets, font }) => {
 
 dim.addEventListener('mousedown', (e) => {
   if (e.button !== 0) return;
-  placeComposer(e.clientX, e.clientY);
+  const p = toStage(e.clientX, e.clientY);
+  placeComposer(p.x, p.y);
 });
 
 function placeComposer(x, y) {
+  const keepFiles = state.composer ? state.composer.files : [];
   cancelComposer();
   state.picking = false;
   hint.classList.remove('on');
 
   const marker = makeMarker(x, y);
   const card = el('div', 'composer interactive');
-  card.innerHTML = '<span class="sym">※</span>'
-    + '<input class="q" type="text" maxlength="2000" placeholder="이 부분에 대해 질문하세요">'
-    + '<button class="plus" title="빠른 기능">+</button>';
+  card.innerHTML = '<div class="bar"><span class="sym">※</span>'
+    + '<input class="q" type="text" maxlength="2000" placeholder="질문하거나 /로 빠른 기능을 고르세요">'
+    + '<button class="tool attach" title="파일을 함께 보냅니다. 파일을 여기로 끌어다 놓아도 됩니다.">파일</button>'
+    + '<button class="tool voice" title="윈도우 음성 입력(Win+H)으로 말해서 입력합니다">음성</button>'
+    + '<button class="plus" title="빠른 기능">+</button></div>'
+    + '<div class="files"></div><div class="slash"></div>';
   root.append(card);
   positionNear(card, x, y);
 
   const input = card.querySelector('.q');
-  input.addEventListener('keydown', (e) => {
-    if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); submit(null); }
-  });
-  card.querySelector('.plus').addEventListener('click', toggleRadial);
+  const c = { x, y, marker, card, input, radial: null, files: keepFiles, slashIndex: 0 };
+  state.composer = c;
+  renderFiles();
 
-  state.composer = { x, y, marker, card, input, radial: null };
+  input.addEventListener('keydown', (e) => {
+    if (e.isComposing) return;
+    const items = slashItems();
+    if (items.length) {
+      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+        e.preventDefault();
+        c.slashIndex = (c.slashIndex + (e.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length;
+        renderSlash();
+        return;
+      }
+      if (e.key === 'Tab' || (e.key === 'Enter' && !/\s/.test(input.value))) {
+        e.preventDefault();
+        completeSlash(items[c.slashIndex]);
+        return;
+      }
+    }
+    if (e.key === 'Enter') { e.preventDefault(); submitFromInput(); }
+  });
+  input.addEventListener('input', () => { c.slashIndex = 0; renderSlash(); });
+
+  card.querySelector('.plus').addEventListener('click', toggleRadial);
+  card.querySelector('.attach').addEventListener('click', async () => {
+    const paths = await api.pickFiles();
+    addFiles(paths);
+    input.focus();
+  });
+  card.querySelector('.voice').addEventListener('click', () => {
+    input.focus();
+    api.voiceTyping();
+  });
+
+  card.addEventListener('dragover', (e) => { e.preventDefault(); card.classList.add('drop'); });
+  card.addEventListener('dragleave', () => card.classList.remove('drop'));
+  card.addEventListener('drop', (e) => {
+    e.preventDefault();
+    card.classList.remove('drop');
+    addFiles([...e.dataTransfer.files].map((f) => api.pathForFile(f)).filter(Boolean));
+    input.focus();
+  });
+
   setTimeout(() => input.focus(), 0);
 }
 
@@ -190,6 +361,87 @@ function endPicking() {
   dim.classList.remove('on');
   hint.classList.remove('on');
   setInteractive(false);
+  scheduleRegion();
+}
+
+// ---------- 첨부 파일 ----------
+const MAX_FILES = 5;
+function addFiles(paths) {
+  const c = state.composer;
+  if (!c || !paths || !paths.length) return;
+  for (const p of paths) {
+    if (!c.files.includes(p)) c.files.push(p);
+  }
+  if (c.files.length > MAX_FILES) {
+    c.files = c.files.slice(0, MAX_FILES);
+    toast(`파일은 ${MAX_FILES}개까지 보낼 수 있습니다.`);
+  }
+  renderFiles();
+}
+function renderFiles() {
+  const c = state.composer;
+  if (!c) return;
+  const box = c.card.querySelector('.files');
+  box.innerHTML = '';
+  for (const p of c.files) {
+    const chip = el('button', 'file');
+    chip.textContent = baseName(p);
+    chip.title = '누르면 첨부에서 뺍니다';
+    chip.addEventListener('click', () => {
+      c.files = c.files.filter((f) => f !== p);
+      renderFiles();
+      c.input.focus();
+    });
+    box.append(chip);
+  }
+}
+
+// ---------- 슬래시 명령 ----------
+function slashItems() {
+  const c = state.composer;
+  if (!c) return [];
+  const m = c.input.value.match(/^\/(\S*)$/);
+  if (!m) return [];
+  const q = m[1].toLowerCase();
+  return state.presets.filter((p) => p.name.toLowerCase().startsWith(q));
+}
+function renderSlash() {
+  const c = state.composer;
+  if (!c) return;
+  const box = c.card.querySelector('.slash');
+  const items = slashItems();
+  box.innerHTML = '';
+  box.classList.toggle('on', items.length > 0);
+  items.forEach((p, i) => {
+    const row = el('button', `cmd${i === c.slashIndex ? ' sel' : ''}`);
+    const name = el('span', 'cmd-name');
+    name.textContent = `/${p.name}`;
+    const desc = el('span', 'cmd-desc');
+    desc.textContent = p.prompt || '';
+    row.append(name, desc);
+    row.addEventListener('mousedown', (e) => { e.preventDefault(); completeSlash(p); });
+    box.append(row);
+  });
+}
+function completeSlash(p) {
+  const c = state.composer;
+  c.input.value = `/${p.name} `;
+  renderSlash();
+  c.input.focus();
+}
+
+// 입력칸 내용으로 보내기: "/번역 좀 더 자연스럽게" → 번역 기능 + 추가 요청
+function submitFromInput() {
+  const c = state.composer;
+  const v = c.input.value.trim();
+  const m = v.match(/^\/(\S+)\s*([\s\S]*)$/);
+  if (m) {
+    const preset = state.presets.find((p) => p.name.toLowerCase() === m[1].toLowerCase());
+    if (!preset) { toast(`/${m[1]} 기능이 없습니다. +를 눌러 기능 목록을 확인하세요.`); return; }
+    submit(preset.id, m[2].trim());
+    return;
+  }
+  submit(null, v);
 }
 
 // ---------- + 메뉴 ----------
@@ -205,7 +457,7 @@ function toggleRadial() {
     return;
   }
 
-  const r = plus.getBoundingClientRect();
+  const r = rectOf(plus);
   const cx = r.left + r.width / 2;
   const cy = r.top + r.height / 2;
   const items = state.presets.length
@@ -218,7 +470,7 @@ function toggleRadial() {
 
   // 오른쪽 공간이 없으면 아래, 아래도 없으면 위로 펼친다
   let base = 0;
-  if (cx + R + 34 > innerWidth) base = cy + R + 34 < innerHeight ? 90 : -90;
+  if (cx + R + 34 > SCREEN.w) base = cy + R + 34 < SCREEN.h ? 90 : -90;
 
   const wrap = el('div');
   items.forEach((p, i) => {
@@ -226,12 +478,13 @@ function toggleRadial() {
     const rad = ((base + a) * Math.PI) / 180;
     const b = el('button', 'petal interactive');
     b.textContent = p.name;
+    b.title = p.prompt || '';
     b.style.left = `${cx + R * Math.cos(rad)}px`;
     b.style.top = `${cy + R * Math.sin(rad)}px`;
     b.style.animationDelay = `${i * 22}ms`;
     b.addEventListener('click', () => {
       if (p.id === '__settings') { cancelComposer(); endPicking(); api.openSettings(); return; }
-      submit(p.id);
+      submit(p.id, c.input.value.trim());
     });
     wrap.append(b);
   });
@@ -243,30 +496,31 @@ function toggleRadial() {
 // ---------- 질문 보내기 ----------
 const streams = new Map(); // reqId → turn
 
-async function submit(presetId) {
+async function submit(presetId, question) {
   const c = state.composer;
   if (!c) return;
-  const question = c.input.value.trim();
   if (!presetId && !question) return;
 
   const preset = state.presets.find((p) => p.id === presetId);
-  const { x, y, marker } = c;
+  const { x, y, marker, files } = c;
 
   c.card.remove();
   if (c.radial) c.radial.remove();
   state.composer = null;
-  endPicking();
 
-  const ann = createNote(x, y, marker, preset ? preset.name : '질문', question);
+  const fileNote = files.length ? `파일 ${files.length}개` : '';
+  const title = [question, fileNote].filter(Boolean).join(' · ');
+  const ann = createNote(x, y, marker, preset ? preset.name : '질문', title);
+  endPicking();
   const turn = startTurn(ann);
-  const res = await api.ask({ x, y, presetId: presetId || null, question, reqId: turn.reqId });
+  const res = await api.ask({ x, y, presetId: presetId || null, question, files, reqId: turn.reqId });
   finishTurn(ann, turn, res);
 }
 
 function createNote(x, y, marker, tag, title) {
   const note = el('div', 'note interactive');
   note.innerHTML = '<div class="head"><span class="tag"></span><span class="title"></span>'
-    + '<span class="acts"><button class="copy">복사</button><button class="close">닫기</button></span></div>'
+    + '<span class="acts"><button class="speak">듣기</button><button class="copy">복사</button><button class="close">닫기</button></span></div>'
     + '<div class="body"></div>'
     + '<form class="follow"><input type="text" maxlength="2000" placeholder="이어서 질문하세요" disabled></form>';
   note.querySelector('.tag').textContent = `※ ${tag}`;
@@ -281,17 +535,26 @@ function createNote(x, y, marker, tag, title) {
   placeNote(ann);
 
   note.querySelector('.close').addEventListener('click', () => removeAnnotation(ann));
-  note.querySelector('.copy').addEventListener('click', () => {
+  note.querySelector('.copy').addEventListener('click', (e) => {
     if (!ann.lastText) return;
     api.copy(ann.lastText);
-    toast('답변을 복사했습니다.');
+    const b = e.currentTarget;
+    b.textContent = '복사됨';
+    setTimeout(() => { b.textContent = '복사'; }, 1400);
+  });
+  note.querySelector('.speak').addEventListener('click', () => {
+    if (speakingAnn === ann) { stopSpeaking(); return; }
+    if (ann.lastText) speak(ann, ann.lastText);
   });
 
   note.querySelector('.head').addEventListener('mousedown', (e) => {
     if (e.target.closest('button')) return;
-    const r = note.getBoundingClientRect();
-    state.dragging = { ann, dx: e.clientX - r.left, dy: e.clientY - r.top };
+    const r = rectOf(note);
+    const p = toStage(e.clientX, e.clientY);
+    state.dragging = { ann, dx: p.x - r.left, dy: p.y - r.top };
     note.classList.add('dragging');
+    // 옮기는 동안에는 화면 어디로든 끌 수 있게 창을 잠시 넓힌다
+    useFullScreen();
   });
 
   const form = note.querySelector('.follow');
@@ -319,9 +582,9 @@ function placeNote(ann) {
   const w = note.offsetWidth;
   let left = ann.x + 42;
   let flip = false;
-  if (left + w > innerWidth - 12) { left = ann.x - 42 - w; flip = true; }
-  left = clamp(left, 12, innerWidth - w - 12);
-  const top = clamp(ann.y - 64, 12, innerHeight - 80);
+  if (left + w > SCREEN.w - 12) { left = ann.x - 42 - w; flip = true; }
+  left = clamp(left, 12, SCREEN.w - w - 12);
+  const top = clamp(ann.y - 64, 12, SCREEN.h - 80);
   note.style.left = `${left}px`;
   note.style.top = `${top}px`;
   note.classList.toggle('flip', flip);
@@ -329,8 +592,12 @@ function placeNote(ann) {
 }
 
 function keepInView(card) {
-  const r = card.getBoundingClientRect();
-  if (r.bottom > innerHeight - 12) card.style.top = `${Math.max(12, innerHeight - 12 - r.height)}px`;
+  const r = rectOf(card);
+  if (r.bottom > SCREEN.h - 12) {
+    card.style.top = `${Math.max(12, SCREEN.h - 12 - r.height)}px`;
+    return true;
+  }
+  return false;
 }
 
 // ---------- 답이 흘러나오게 보여 주기 ----------
@@ -364,6 +631,7 @@ function finishTurn(ann, turn, res) {
     turn.shown = Math.min(turn.shown, turn.target.length);
     ann.lastText = res.text || '';
     if (res.sessionId) ann.sessionId = res.sessionId;
+    if (state.autoSpeak && ann.lastText) speak(ann, ann.lastText);
   } else {
     turn.error = (res && res.error) || '알 수 없는 오류가 발생했습니다.';
   }
@@ -411,13 +679,11 @@ function step() {
     renderTurn(turn);
     const atBottom = ann.body.scrollHeight - ann.body.scrollTop - ann.body.clientHeight < 40;
     if (atBottom) ann.body.scrollTop = ann.body.scrollHeight;
-    keepInView(ann.card);
+    if (keepInView(ann.card)) scheduleRegion();
     updateLink(ann);
     if (turn.done && turn.shown >= turn.target.length) {
       turn.finished = true;
       ann.card.querySelector('.follow input').disabled = !ann.sessionId;
-    } else if (!turn.done) {
-      more = more || remaining > 0;
     }
   }
   if (more) tick();
@@ -425,8 +691,8 @@ function step() {
 
 // 지점에서 주석 머리글 밑줄까지 꺾인 선으로 잇는다
 function updateLink(ann) {
-  const r = ann.card.getBoundingClientRect();
-  const head = ann.card.querySelector('.head').getBoundingClientRect();
+  const r = rectOf(ann.card);
+  const head = rectOf(ann.card.querySelector('.head'));
   const flip = ann.card.classList.contains('flip');
   const ax = flip ? r.right - 14 : r.left + 14; // 안쪽 여백만큼 들어가서 밑줄 시작점에 닿게 한다
   const ay = head.bottom;
@@ -435,11 +701,13 @@ function updateLink(ann) {
 }
 
 function removeAnnotation(ann) {
+  if (speakingAnn === ann) stopSpeaking();
   ann.card.remove();
   ann.marker.remove();
   ann.path.remove();
   state.annotations.delete(ann);
   setInteractive(false);
+  scheduleRegion();
 }
 
 function clearAll() {
@@ -452,6 +720,7 @@ function clearAll() {
 window.addEventListener('keydown', (e) => {
   if (e.key !== 'Escape') return;
   const c = state.composer;
+  if (c && c.card.querySelector('.slash.on')) { c.input.value = ''; renderSlash(); return; }
   if (c && c.radial) { toggleRadial(); return; }
   if (c || state.picking) { cancelComposer(); endPicking(); }
 });

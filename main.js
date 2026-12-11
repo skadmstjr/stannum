@@ -3,7 +3,7 @@
 
 const {
   app, BrowserWindow, globalShortcut, screen, desktopCapturer,
-  ipcMain, Tray, Menu, nativeImage, clipboard,
+  ipcMain, Tray, Menu, nativeImage, clipboard, dialog,
 } = require('electron');
 const path = require('path');
 const fs = require('fs');
@@ -13,6 +13,7 @@ const { spawn, exec } = require('child_process');
 const DEFAULT_CONFIG = {
   hotkey: 'Alt+Q',
   font: 'orbit',
+  autoSpeak: false,
   claudePath: 'claude',
   model: '',
   aroundSize: { width: 900, height: 560 },
@@ -42,6 +43,8 @@ let overlay = null;
 let settingsWin = null;
 let tray = null;
 let overlayDisplayId = null;
+let overlayDisplay = null;
+let keyHelper = null;
 let lastCapture = null; // { image, display }
 let busyCapturing = false;
 
@@ -197,16 +200,20 @@ async function startAsk() {
 
     if (overlayDisplayId !== display.id) {
       overlay.webContents.send('clear');
-      overlay.setBounds(display.bounds);
       overlayDisplayId = display.id;
     }
+    // 지점을 고르는 동안만 모니터 전체를 덮는다 (평소엔 주석 영역만 덮는다)
+    overlayDisplay = display;
+    overlay.setBounds(display.bounds);
 
     overlay.show();
     overlay.setIgnoreMouseEvents(false);
     overlay.focus();
     overlay.webContents.send('pick-mode', {
-      presets: config.presets.map((p) => ({ id: p.id, name: p.name })),
+      presets: config.presets.map((p) => ({ id: p.id, name: p.name, prompt: p.prompt })),
       font: config.font,
+      autoSpeak: config.autoSpeak,
+      screen: { w: display.bounds.width, h: display.bounds.height },
       cursor: { x: point.x - display.bounds.x, y: point.y - display.bounds.y },
     });
   } catch (e) {
@@ -224,7 +231,7 @@ function cleanupOldCaptures() {
   try {
     const dayAgo = Date.now() - 24 * 3600 * 1000;
     for (const f of fs.readdirSync(CAPTURE_DIR)) {
-      if (!f.startsWith('capture-')) continue;
+      if (!f.startsWith('capture-') && !f.startsWith('attach-')) continue;
       const p = path.join(CAPTURE_DIR, f);
       if (fs.statSync(p).mtimeMs < dayAgo) fs.unlinkSync(p);
     }
@@ -239,20 +246,59 @@ const ANSWER_STYLE = [
   '- 사용자가 다른 언어를 요청하지 않으면 한국어로 답하세요.',
 ].join('\n');
 
-function buildPrompt(task, file, px, py, scope) {
+function buildPrompt(task, file, px, py, scope, attachments = []) {
   const target = scope === 'screen'
     ? '화면 전체가 질문의 대상입니다. 가리킨 지점은 참고만 하세요.'
     : '가리킨 지점 바로 주변의 내용이 질문의 대상입니다.';
-  return [
+  const lines = [
     task,
     '',
     '[화면 정보]',
     `- 캡처 이미지: ./${file} (먼저 Read 도구로 이 이미지를 열어서 보세요)`,
     `- 사용자가 가리킨 지점: 이미지 기준 가로 ${px}px, 세로 ${py}px`,
     `- ${target}`,
-    '',
-    ANSWER_STYLE,
-  ].join('\n');
+  ];
+  if (attachments.length) {
+    lines.push('', '[첨부 파일] 사용자가 함께 보낸 파일입니다. Read 도구로 열어서 질문에 참고하세요.');
+    for (const a of attachments) lines.push(`- ./${a.file} (원래 이름: ${a.name})`);
+  }
+  lines.push('', ANSWER_STYLE);
+  return lines.join('\n');
+}
+
+// 첨부 파일은 Claude Code가 읽을 수 있는 작업 폴더로 복사해서 넘긴다
+const MAX_ATTACH = 5;
+const MAX_ATTACH_BYTES = 30 * 1024 * 1024;
+function copyAttachments(files) {
+  const list = [];
+  const paths = Array.isArray(files) ? files.slice(0, MAX_ATTACH) : [];
+  for (const [i, src] of paths.entries()) {
+    try {
+      const st = fs.statSync(src);
+      if (!st.isFile()) continue;
+      if (st.size > MAX_ATTACH_BYTES) return { error: `${path.basename(src)} 파일이 너무 큽니다. 30MB 이하 파일만 보낼 수 있습니다.`, list };
+      const name = path.basename(src);
+      const safe = name.replace(/[^\w.\-가-힣]/g, '_').slice(-80);
+      const file = `attach-${Date.now()}-${i}-${safe}`;
+      fs.copyFileSync(src, path.join(CAPTURE_DIR, file));
+      list.push({ file, name });
+    } catch (e) {
+      return { error: `${path.basename(String(src))} 파일을 읽지 못했습니다.`, list };
+    }
+  }
+  return { list };
+}
+
+// 윈도우 음성 입력(Win+H)을 띄운다. 매번 PowerShell을 새로 켜면 느려서 하나를 띄워 두고 재사용한다
+function pressVoiceTyping() {
+  if (process.platform !== 'win32') return;
+  if (!keyHelper || keyHelper.exitCode !== null) {
+    keyHelper = spawn('powershell', ['-NoProfile', '-NoLogo', '-ExecutionPolicy', 'Bypass', '-Command', '-'], { windowsHide: true });
+    keyHelper.on('error', (e) => log('음성 입력 도우미 오류', e));
+    keyHelper.stdin.on('error', () => {});
+    keyHelper.stdin.write("Add-Type -Name K -Namespace W -MemberDefinition '[DllImport(\"user32.dll\")] public static extern void keybd_event(byte b, byte s, uint f, System.UIntPtr e);'\n");
+  }
+  keyHelper.stdin.write('[W.K]::keybd_event(0x5B,0,0,[UIntPtr]::Zero); [W.K]::keybd_event(0x48,0,0,[UIntPtr]::Zero); [W.K]::keybd_event(0x48,0,2,[UIntPtr]::Zero); [W.K]::keybd_event(0x5B,0,2,[UIntPtr]::Zero)\n');
 }
 
 function killTree(child) {
@@ -358,6 +404,32 @@ ipcMain.on('set-ignore', (_e, ignore) => {
 });
 
 ipcMain.on('copy', (_e, text) => clipboard.writeText(String(text || '')));
+
+// 창을 주석이 있는 영역만큼만 덮게 줄이거나, 주석이 없으면 숨긴다
+ipcMain.handle('set-region', (_e, r) => {
+  if (!overlay || !overlayDisplay) return;
+  if (!r) { overlay.hide(); return; }
+  const b = overlayDisplay.bounds;
+  overlay.setBounds({
+    x: Math.round(b.x + r.x), y: Math.round(b.y + r.y),
+    width: Math.max(1, Math.round(r.w)), height: Math.max(1, Math.round(r.h)),
+  });
+  if (!overlay.isVisible()) overlay.showInactive();
+});
+
+ipcMain.handle('pick-files', async () => {
+  // 오버레이가 항상 맨 위에 있으므로 파일 선택 창이 가려지지 않게 잠시 내린다
+  overlay.setAlwaysOnTop(false);
+  try {
+    const r = await dialog.showOpenDialog(overlay, { title: '함께 보낼 파일 고르기', properties: ['openFile', 'multiSelections'] });
+    return r.canceled ? [] : r.filePaths;
+  } finally {
+    overlay.setAlwaysOnTop(true, 'screen-saver');
+    overlay.focus();
+  }
+});
+
+ipcMain.on('voice-typing', () => pressVoiceTyping());
 ipcMain.on('open-settings', openSettings);
 ipcMain.on('quit', () => app.quit());
 
@@ -399,8 +471,12 @@ ipcMain.handle('ask', async (e, req) => {
   let task = preset ? preset.prompt : question;
   if (preset && question) task += `\n추가 요청: ${question}`;
 
-  log('질문', preset ? preset.name : question, file);
-  const result = await runClaude(buildPrompt(task, file, px, py, scope), null, streamTo(e.sender, req.reqId));
+  const attached = copyAttachments(req.files);
+  if (attached.error) return { error: attached.error };
+
+  log('질문', preset ? preset.name : question, file, attached.list.length ? `첨부 ${attached.list.length}개` : '');
+  const prompt = buildPrompt(task, file, px, py, scope, attached.list);
+  const result = await runClaude(prompt, null, streamTo(e.sender, req.reqId));
   log('응답', result.error ? `오류: ${result.error}` : `${(result.text || '').length}자`);
   return result;
 });
@@ -426,6 +502,7 @@ ipcMain.handle('save-config', (_e, next) => {
   const candidate = {
     hotkey: String(next.hotkey || '').trim() || DEFAULT_CONFIG.hotkey,
     font: ['orbit', 'pretendard', 'system'].includes(next.font) ? next.font : 'orbit',
+    autoSpeak: !!next.autoSpeak,
     claudePath: String(next.claudePath || '').trim() || 'claude',
     model: String(next.model || '').trim(),
     aroundSize: {
@@ -472,5 +549,9 @@ if (!app.requestSingleInstanceLock()) {
 
   // 오버레이가 항상 떠 있으므로 창이 모두 닫혀도 종료하지 않는다
   app.on('window-all-closed', () => {});
-  app.on('will-quit', () => { log('종료'); globalShortcut.unregisterAll(); });
+  app.on('will-quit', () => {
+    log('종료');
+    globalShortcut.unregisterAll();
+    if (keyHelper && keyHelper.exitCode === null) keyHelper.kill();
+  });
 }

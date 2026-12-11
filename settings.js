@@ -25,6 +25,7 @@ function addRow(p = { id: '', name: '', scope: 'around', prompt: '' }) {
 function fill(c) {
   $('hotkey').value = c.hotkey;
   $('font').value = c.font || 'orbit';
+  $('autoSpeak').checked = !!c.autoSpeak;
   $('claudePath').value = c.claudePath;
   $('model').value = c.model;
   $('aw').value = c.aroundSize.width;
@@ -37,6 +38,7 @@ function collect() {
   return {
     hotkey: $('hotkey').value,
     font: $('font').value,
+    autoSpeak: $('autoSpeak').checked,
     claudePath: $('claudePath').value,
     model: $('model').value,
     aroundSize: { width: Number($('aw').value), height: Number($('ah').value) },
