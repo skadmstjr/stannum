@@ -70,7 +70,7 @@ textarea { width: 100%; resize: vertical; line-height: 1.5; }
 }
 .preset-top { display: flex; gap: 8px; margin-bottom: 8px; }
 .preset .name { width: 96px; font-weight: 600; }
-.preset .symbol { width: 64px; font-weight: 600; color: var(--point); }
+.preset .symbol { width: 110px; font-weight: 600; color: var(--point); }
 .preset .scope { width: 130px; }
 .tools { margin-left: auto; display: flex; gap: 4px; }
 .tools button {

@@ -466,8 +466,8 @@ function toggleRadial() {
     : [{ id: '__settings', name: '설정' }];
   const n = items.length;
   // 칸끼리 겹치지 않게 호를 따라 70px 간격을 두고, 개수가 많으면 반지름을 키운다
-  const GAP = 70;
-  const R = Math.max(100, (GAP * (n - 1)) / Math.PI);
+  const GAP = 64;
+  const R = Math.max(120, (GAP * (n - 1)) / Math.PI);
   const spread = n === 1 ? 0 : ((GAP * (n - 1)) / R) * (180 / Math.PI); // 펼칠 각도(도)
 
   // 오른쪽 공간이 없으면 아래, 아래도 없으면 위로 펼친다
@@ -478,7 +478,7 @@ function toggleRadial() {
   items.forEach((p, i) => {
     const a = n === 1 ? 0 : -spread / 2 + (spread * i) / (n - 1);
     const rad = ((base + a) * Math.PI) / 180;
-    // 주기율표 칸처럼: 왼쪽 위 번호는 누르면 바로 실행되는 키, 가운데는 원소 기호처럼 쓴 기능 기호
+    // 주기율표 칸처럼: 왼쪽 위 번호는 누르면 바로 실행되는 키, 가운데는 기능의 영어 이름
     const b = el('button', 'petal interactive');
     const no = el('span', 'no');
     no.textContent = i < 9 ? String(i + 1) : '';

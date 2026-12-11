@@ -18,11 +18,11 @@ const DEFAULT_CONFIG = {
   model: '',
   aroundSize: { width: 900, height: 560 },
   presets: [
-    { id: 'p1', name: '설명', symbol: 'Ex', scope: 'around', prompt: '가리킨 부분이 무엇인지, 무슨 뜻인지 쉽게 설명해 주세요.' },
-    { id: 'p2', name: '번역', symbol: 'Tr', scope: 'around', prompt: '가리킨 부분의 글을 자연스러운 한국어로 번역해 주세요. 이미 한국어라면 영어로 번역해 주세요.' },
-    { id: 'p3', name: '요약', symbol: 'Su', scope: 'screen', prompt: '화면 전체 내용을 세 줄로 요약해 주세요.' },
-    { id: 'p4', name: '풀이', symbol: 'So', scope: 'around', prompt: '가리킨 문제의 답과 풀이 과정을 단계별로 알려 주세요.' },
-    { id: 'p5', name: '검토', symbol: 'Rv', scope: 'around', prompt: '가리킨 글이나 코드에서 틀린 점이나 고칠 점을 찾아 주세요. 고친 버전을 새로 쓰지 말고 문제만 짚어 주세요.' },
+    { id: 'p1', name: '설명', symbol: 'Explain', scope: 'around', prompt: '가리킨 부분이 무엇인지, 무슨 뜻인지 쉽게 설명해 주세요.' },
+    { id: 'p2', name: '번역', symbol: 'Translate', scope: 'around', prompt: '가리킨 부분의 글을 자연스러운 한국어로 번역해 주세요. 이미 한국어라면 영어로 번역해 주세요.' },
+    { id: 'p3', name: '요약', symbol: 'Summary', scope: 'screen', prompt: '화면 전체 내용을 세 줄로 요약해 주세요.' },
+    { id: 'p4', name: '풀이', symbol: 'Solve', scope: 'around', prompt: '가리킨 문제의 답과 풀이 과정을 단계별로 알려 주세요.' },
+    { id: 'p5', name: '검토', symbol: 'Review', scope: 'around', prompt: '가리킨 글이나 코드에서 틀린 점이나 고칠 점을 찾아 주세요. 고친 버전을 새로 쓰지 말고 문제만 짚어 주세요.' },
   ],
 };
 
@@ -65,9 +65,11 @@ function loadConfig() {
   try {
     const raw = JSON.parse(fs.readFileSync(configPath(), 'utf8'));
     const c = { ...structuredClone(DEFAULT_CONFIG), ...raw };
-    // 기호가 없던 예전 설정에는 기본 기능의 기호를 채워 준다
+    // 영어 이름이 없거나 예전 두 글자 기호(Ex, Tr…)인 기본 기능은 영어 단어로 채워 준다
+    const OLD = ['Ex', 'Tr', 'Su', 'So', 'Rv'];
     for (const p of c.presets || []) {
-      if (!p.symbol) p.symbol = (DEFAULT_CONFIG.presets.find((d) => d.id === p.id) || {}).symbol || '';
+      const d = DEFAULT_CONFIG.presets.find((x) => x.id === p.id);
+      if (d && (!p.symbol || OLD.includes(p.symbol))) p.symbol = d.symbol;
     }
     return c;
   } catch {
@@ -499,7 +501,7 @@ ipcMain.handle('save-config', (_e, next) => {
     .map((p, i) => ({
       id: String(p.id || `p${Date.now()}${i}`),
       name: String(p.name || '').trim().slice(0, 4),
-      symbol: String(p.symbol || '').trim().slice(0, 3),
+      symbol: String(p.symbol || '').trim().slice(0, 10),
       scope: p.scope === 'screen' ? 'screen' : 'around',
       prompt: String(p.prompt || '').trim(),
     }))
