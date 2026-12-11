@@ -29,6 +29,8 @@ function fill(c) {
   $('font').value = c.font || 'orbit';
   $('autoSpeak').checked = !!c.autoSpeak;
   $('highlight').checked = c.highlight !== false;
+  $('webSearch').checked = c.webSearch !== false;
+  $('askScope').value = c.askScope === 'screen' ? 'screen' : 'around';
   $('claudePath').value = c.claudePath;
   $('model').value = c.model;
   $('aw').value = c.aroundSize.width;
@@ -43,6 +45,8 @@ function collect() {
     font: $('font').value,
     autoSpeak: $('autoSpeak').checked,
     highlight: $('highlight').checked,
+    webSearch: $('webSearch').checked,
+    askScope: $('askScope').value,
     claudePath: $('claudePath').value,
     model: $('model').value,
     aroundSize: { width: Number($('aw').value), height: Number($('ah').value) },

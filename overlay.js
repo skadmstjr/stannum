@@ -294,8 +294,9 @@ function setSpeakLabel(ann, on) {
 }
 
 // ---------- 지점 고르기 ----------
-api.onPickMode(({ presets, font, screen, autoSpeak, highlight }) => {
+api.onPickMode(({ presets, font, screen, autoSpeak, highlight, askScope }) => {
   state.presets = presets || [];
+  state.askScope = askScope === 'screen' ? 'screen' : 'around';
   state.autoSpeak = !!autoSpeak;
   state.highlight = highlight !== false;
   if (font) document.documentElement.dataset.font = font;
@@ -327,6 +328,7 @@ function placeComposer(x, y) {
   const card = el('div', 'composer interactive');
   card.innerHTML = '<div class="bar"><span class="sym">※</span>'
     + '<input class="q" type="text" maxlength="2000" placeholder="질문하거나 /로 빠른 기능을 고르세요">'
+    + '<button class="tool scope" title="직접 쓴 질문을 보낼 때 클릭한 주변만 보낼지, 화면 전체를 보낼지 고릅니다. 빠른 기능은 각 기능의 범위를 따릅니다."></button>'
     + '<button class="tool attach" title="파일을 함께 보냅니다. 파일을 여기로 끌어다 놓아도 됩니다.">파일</button>'
     + '<button class="tool voice" title="윈도우 음성 입력(Win+H)으로 말해서 입력합니다">음성</button>'
     + '<button class="plus" title="빠른 기능">+</button></div>'
@@ -335,9 +337,22 @@ function placeComposer(x, y) {
   positionNear(card, x, y);
 
   const input = card.querySelector('.q');
-  const c = { x, y, marker, card, input, radial: null, files: keepFiles, slashIndex: 0 };
+  const c = { x, y, marker, card, input, radial: null, files: keepFiles, slashIndex: 0, scope: state.askScope || 'around' };
   state.composer = c;
   renderFiles();
+
+  // 범위 버튼: 누를 때마다 주변 ↔ 화면 전체
+  const scopeBtn = card.querySelector('.scope');
+  const paintScope = () => {
+    scopeBtn.textContent = c.scope === 'screen' ? '화면 전체' : '주변만';
+    scopeBtn.classList.toggle('on', c.scope === 'screen');
+  };
+  paintScope();
+  scopeBtn.addEventListener('click', () => {
+    c.scope = c.scope === 'screen' ? 'around' : 'screen';
+    paintScope();
+    input.focus();
+  });
 
   input.addEventListener('keydown', (e) => {
     if (e.isComposing) return;
@@ -553,7 +568,7 @@ async function submit(presetId, question) {
   if (!presetId && !question) return;
 
   const preset = state.presets.find((p) => p.id === presetId);
-  const { x, y, marker, files } = c;
+  const { x, y, marker, files, scope } = c;
 
   c.card.remove();
   if (c.radial) c.radial.remove();
@@ -564,7 +579,7 @@ async function submit(presetId, question) {
   const ann = createNote(x, y, marker, preset ? preset.name : '질문', title);
   endPicking();
   const turn = startTurn(ann);
-  const res = await api.ask({ x, y, presetId: presetId || null, question, files, reqId: turn.reqId });
+  const res = await api.ask({ x, y, presetId: presetId || null, question, files, scope, reqId: turn.reqId });
   finishTurn(ann, turn, res);
 }
 
@@ -678,9 +693,10 @@ function startTurn(ann) {
   return turn;
 }
 
-api.onStream(({ reqId, delta, reset }) => {
+api.onStream(({ reqId, delta, reset, status }) => {
   const turn = streams.get(reqId);
   if (!turn || turn.done) return;
+  if (status) turn.status = status;
   if (reset) { turn.target = ''; turn.shown = 0; }
   if (delta) turn.target += delta;
   tick();
@@ -719,7 +735,8 @@ function renderTurn(turn) {
   }
   const streaming = !turn.done || turn.shown < turn.target.length;
   if (!turn.target && streaming) {
-    div.innerHTML = '<div class="wait">화면을 읽고 있습니다<span class="caret"></span></div>';
+    div.innerHTML = '<div class="wait"><span class="msg"></span><span class="caret"></span></div>';
+    div.querySelector('.msg').textContent = turn.status || '화면을 읽고 있습니다';
     return;
   }
   let visible = turn.target.slice(0, turn.shown);

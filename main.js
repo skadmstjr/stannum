@@ -15,6 +15,8 @@ const DEFAULT_CONFIG = {
   font: 'orbit',
   autoSpeak: false,
   highlight: true,
+  webSearch: true,
+  askScope: 'around',
   configVersion: 2,
   claudePath: 'claude',
   model: '',
@@ -232,6 +234,7 @@ async function startAsk() {
       font: config.font,
       autoSpeak: config.autoSpeak,
       highlight: config.highlight !== false,
+      askScope: config.askScope,
       screen: { w: display.bounds.width, h: display.bounds.height },
       cursor: { x: point.x - display.bounds.x, y: point.y - display.bounds.y },
     });
@@ -258,12 +261,18 @@ function cleanupOldCaptures() {
 }
 
 // ---------- Claude Code ----------
-const ANSWER_STYLE = [
+const ANSWER_STYLE_BASE = [
   '[답변 방식]',
   '- 답은 화면 위 작은 말풍선에 표시됩니다. 핵심만 짧게 쓰고, 필요하면 짧은 목록을 쓰세요.',
   '- 이미지를 열었다는 말이나 작업 과정 설명은 쓰지 마세요.',
   '- 사용자가 다른 언어를 요청하지 않으면 한국어로 답하세요.',
-].join('\n');
+];
+const SEARCH_RULE = [
+  '- 화면만으로 답하기 어렵거나 최신 정보·사실 확인이 필요하면 웹 검색(WebSearch, WebFetch)을 써도 됩니다.',
+  '- 웹에서 찾은 내용을 썼다면 답 끝에 "출처: 사이트 이름" 형식으로 짧게 적으세요.',
+];
+// 설정(웹 검색 허용 여부)에 따라 답변 방식 안내를 만든다
+const answerStyle = () => [...ANSWER_STYLE_BASE, ...(config.webSearch ? SEARCH_RULE : [])].join('\n');
 
 // 형광펜용 지시: 답의 근거가 된 화면 글자 줄 번호를 정해진 형식으로 끝에 적게 한다
 const SOURCE_RULE = [
@@ -295,7 +304,7 @@ function buildPrompt(task, file, px, py, scope, attachments = [], ocrLines = [])
     for (const l of ocrLines) lines.push(`${l.id}: ${l.text}`);
     lines.push('', SOURCE_RULE);
   }
-  lines.push('', ANSWER_STYLE);
+  lines.push('', answerStyle());
   return lines.join('\n');
 }
 
@@ -417,7 +426,8 @@ function runClaude(prompt, sessionId, onEvent = () => {}) {
   return new Promise((resolve) => {
     const args = [
       '-p', '--output-format', 'stream-json', '--verbose', '--include-partial-messages',
-      '--allowedTools', 'Read',
+      // 화면·첨부 파일 읽기는 항상, 웹 검색은 설정에서 허용했을 때만 쓰게 한다
+      '--allowedTools', config.webSearch ? 'Read,WebSearch,WebFetch' : 'Read',
     ];
     if (config.model && /^[\w.\-:\[\]]+$/.test(config.model)) args.push('--model', config.model);
     if (sessionId && /^[\w-]+$/.test(sessionId)) args.push('--resume', sessionId);
@@ -447,6 +457,13 @@ function runClaude(prompt, sessionId, onEvent = () => {}) {
         if (ev.type === 'message_start') onEvent({ reset: true });
         if (ev.type === 'content_block_delta' && ev.delta && ev.delta.type === 'text_delta') {
           onEvent({ delta: ev.delta.text });
+        }
+        // 지금 무엇을 하는 중인지 알려서 기다리는 동안 보여 준다
+        if (ev.type === 'content_block_start' && ev.content_block && ev.content_block.type === 'tool_use') {
+          const name = ev.content_block.name || '';
+          if (/WebSearch/.test(name)) onEvent({ status: '웹에서 찾고 있습니다' });
+          else if (/WebFetch/.test(name)) onEvent({ status: '웹 페이지를 읽고 있습니다' });
+          else if (/Read/.test(name)) onEvent({ status: '화면을 읽고 있습니다' });
         }
       } else if (j.type === 'result') {
         final = j;
@@ -546,7 +563,8 @@ ipcMain.handle('ask', async (e, req) => {
   const question = String(req.question || '').trim();
   if (!preset && !question) return { error: '질문을 입력하세요.' };
 
-  const scope = preset ? preset.scope : 'around';
+  // 빠른 기능은 그 기능의 범위를, 직접 쓴 질문은 입력 바에서 고른 범위를 따른다
+  const scope = preset ? preset.scope : (req.scope === 'screen' ? 'screen' : 'around');
   const img = cap.image;
   const { width: iw, height: ih } = img.getSize();
   const k = iw / cap.display.bounds.width; // 논리 좌표 → 실제 픽셀
@@ -603,7 +621,7 @@ ipcMain.handle('follow-up', async (e, req) => {
   if (!question) return { error: '질문을 입력하세요.' };
   const ocrLines = sessionLines.get(req.sessionId) || [];
   const rule = ocrLines.length ? `\n\n${SOURCE_RULE}\n(줄 번호는 처음에 준 [화면 글자] 목록 기준입니다)` : '';
-  const raw = await runClaude(`${question}${rule}\n\n${ANSWER_STYLE}`, req.sessionId, streamTo(e.sender, req.reqId));
+  const raw = await runClaude(`${question}${rule}\n\n${answerStyle()}`, req.sessionId, streamTo(e.sender, req.reqId));
   if (raw.error) return raw;
   const src = extractSources(raw.text || '', ocrLines);
   if (raw.sessionId && ocrLines.length) sessionLines.set(raw.sessionId, ocrLines);
@@ -736,6 +754,8 @@ ipcMain.handle('save-config', (_e, next) => {
     font: ['orbit', 'pretendard', 'system'].includes(next.font) ? next.font : 'orbit',
     autoSpeak: !!next.autoSpeak,
     highlight: next.highlight !== false,
+    webSearch: next.webSearch !== false,
+    askScope: next.askScope === 'screen' ? 'screen' : 'around',
     configVersion: 2,
     claudePath: String(next.claudePath || '').trim() || 'claude',
     model: String(next.model || '').trim(),
