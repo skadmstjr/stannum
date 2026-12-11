@@ -232,13 +232,13 @@ html, body {
   border-radius: 50%;
   border: 1px solid rgba(224, 112, 63, 0.55);
   background: rgba(255, 255, 255, 0.9);
-  color: var(--ink);
-  box-shadow: 0 0 0 4px rgba(255, 255, 255, 0.28), 0 6px 16px rgba(0, 0, 0, 0.12);
+  color: #77777e;
+  box-shadow: 0 0 0 4px rgba(255, 255, 255, 0.28), 0 6px 16px rgba(0, 0, 0, 0.1);
   cursor: pointer;
   animation: pop 0.18s ease-out backwards;
   transition: background 0.12s, color 0.12s, transform 0.12s;
 }
-.petal svg { width: 22px; height: 22px; stroke-width: 1.7; }
+.petal svg { width: 22px; height: 22px; stroke-width: 1.5; }
 .petal .initial { font: 600 18px/1 var(--font); }
 .petal .no {
   position: absolute;
@@ -254,26 +254,32 @@ html, body {
   font: 600 10px/1 var(--mono);
   color: var(--point);
 }
+/* 이름표는 원 바깥쪽(오른쪽)에 띄워서 이웃한 원에 가려지지 않게 한다 */
 .petal .nm {
   position: absolute;
-  top: calc(100% + 6px);
-  left: 50%;
-  transform: translateX(-50%);
+  top: 50%;
+  left: calc(100% + 8px);
+  transform: translate(-4px, -50%);
+  padding: 5px 9px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.95);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1), 0 0 0 1px rgba(0, 0, 0, 0.05);
   white-space: nowrap;
   font: 600 12px/1 var(--font);
-  color: var(--ink);
-  text-shadow: var(--halo);
+  color: #55555b;
   opacity: 0;
   pointer-events: none;
-  transition: opacity 0.12s;
+  transition: opacity 0.12s, transform 0.12s;
 }
+.petal.left .nm { left: auto; right: calc(100% + 8px); transform: translate(4px, -50%); }
 .petal:hover {
+  z-index: 5;
   background: var(--point);
   border-color: var(--point);
   color: #fff;
   transform: translate(-50%, -50%) scale(1.06);
 }
-.petal:hover .nm { opacity: 1; }
+.petal:hover .nm { opacity: 1; transform: translate(0, -50%); }
 @keyframes pop {
   from { transform: translate(-50%, -50%) scale(0.4); opacity: 0; }
   to { transform: translate(-50%, -50%) scale(1); opacity: 1; }

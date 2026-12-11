@@ -502,6 +502,7 @@ function toggleRadial() {
     const rad = ((base + a) * Math.PI) / 180;
     // 원 안에는 아이콘, 왼쪽 위 작은 숫자는 누르면 바로 실행되는 키, 마우스를 올리면 아래에 이름이 뜬다
     const b = el('button', 'petal interactive');
+    if (Math.cos(rad) < -0.3) b.classList.add('left'); // 왼쪽으로 펼쳐진 원은 이름표도 왼쪽에
     const label = p.symbol || p.name;
     const svg = iconSvg(p.icon);
     b.innerHTML = svg || `<span class="initial"></span>`;
