@@ -18,11 +18,11 @@ const DEFAULT_CONFIG = {
   model: '',
   aroundSize: { width: 900, height: 560 },
   presets: [
-    { id: 'p1', name: '설명', symbol: 'Explain', scope: 'around', prompt: '가리킨 부분이 무엇인지, 무슨 뜻인지 쉽게 설명해 주세요.' },
-    { id: 'p2', name: '번역', symbol: 'Translate', scope: 'around', prompt: '가리킨 부분의 글을 자연스러운 한국어로 번역해 주세요. 이미 한국어라면 영어로 번역해 주세요.' },
-    { id: 'p3', name: '요약', symbol: 'Summary', scope: 'screen', prompt: '화면 전체 내용을 세 줄로 요약해 주세요.' },
-    { id: 'p4', name: '풀이', symbol: 'Solve', scope: 'around', prompt: '가리킨 문제의 답과 풀이 과정을 단계별로 알려 주세요.' },
-    { id: 'p5', name: '검토', symbol: 'Review', scope: 'around', prompt: '가리킨 글이나 코드에서 틀린 점이나 고칠 점을 찾아 주세요. 고친 버전을 새로 쓰지 말고 문제만 짚어 주세요.' },
+    { id: 'p1', name: '설명', symbol: 'Explain', icon: 'explain', scope: 'around', prompt: '가리킨 부분이 무엇인지, 무슨 뜻인지 쉽게 설명해 주세요.' },
+    { id: 'p2', name: '번역', symbol: 'Translate', icon: 'translate', scope: 'around', prompt: '가리킨 부분의 글을 자연스러운 한국어로 번역해 주세요. 이미 한국어라면 영어로 번역해 주세요.' },
+    { id: 'p3', name: '요약', symbol: 'Summary', icon: 'summary', scope: 'screen', prompt: '화면 전체 내용을 세 줄로 요약해 주세요.' },
+    { id: 'p4', name: '풀이', symbol: 'Solve', icon: 'solve', scope: 'around', prompt: '가리킨 문제의 답과 풀이 과정을 단계별로 알려 주세요.' },
+    { id: 'p5', name: '검토', symbol: 'Review', icon: 'review', scope: 'around', prompt: '가리킨 글이나 코드에서 틀린 점이나 고칠 점을 찾아 주세요. 고친 버전을 새로 쓰지 말고 문제만 짚어 주세요.' },
   ],
 };
 
@@ -70,6 +70,7 @@ function loadConfig() {
     for (const p of c.presets || []) {
       const d = DEFAULT_CONFIG.presets.find((x) => x.id === p.id);
       if (d && (!p.symbol || OLD.includes(p.symbol))) p.symbol = d.symbol;
+      if (d && !p.icon) p.icon = d.icon;
     }
     return c;
   } catch {
@@ -217,7 +218,7 @@ async function startAsk() {
     overlay.setIgnoreMouseEvents(false);
     overlay.focus();
     overlay.webContents.send('pick-mode', {
-      presets: config.presets.map((p) => ({ id: p.id, name: p.name, symbol: p.symbol, prompt: p.prompt, scope: p.scope })),
+      presets: config.presets.map((p) => ({ id: p.id, name: p.name, symbol: p.symbol, icon: p.icon, prompt: p.prompt, scope: p.scope })),
       font: config.font,
       autoSpeak: config.autoSpeak,
       screen: { w: display.bounds.width, h: display.bounds.height },
@@ -502,6 +503,7 @@ ipcMain.handle('save-config', (_e, next) => {
       id: String(p.id || `p${Date.now()}${i}`),
       name: String(p.name || '').trim().slice(0, 4),
       symbol: String(p.symbol || '').trim().slice(0, 10),
+      icon: /^[a-z]{1,20}$/.test(p.icon || '') ? p.icon : '',
       scope: p.scope === 'screen' ? 'screen' : 'around',
       prompt: String(p.prompt || '').trim(),
     }))

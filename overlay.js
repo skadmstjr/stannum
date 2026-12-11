@@ -168,6 +168,28 @@ function makeMarker(x, y) {
 
 const baseName = (p) => String(p).split(/[\\/]/).pop();
 
+// + 메뉴 원 안에 넣는 선 아이콘 (24×24, 선 굵기는 CSS에서 통일)
+const ICONS = {
+  explain: '<path d="M9 18h6M10 21h4"/><path d="M12 3a6 6 0 0 0-3.6 10.8c.6.5.9 1.2.9 2V16h5.4v-.2c0-.8.3-1.5.9-2A6 6 0 0 0 12 3z"/>',
+  translate: '<path d="M4 5h8M8 3v2M6 5c0 4 2.5 7 6 8M10 5c-.5 3-2.5 6-6 8"/><path d="M13 21l4-9 4 9M14.5 18h5"/>',
+  summary: '<path d="M5 6h14M5 10h14M5 14h9M5 18h6"/>',
+  solve: '<path d="M4 12.5l5 5L20 6.5"/>',
+  review: '<circle cx="11" cy="11" r="6"/><path d="M15.5 15.5L20 20"/>',
+  cite: '<path d="M7 7h4v5c0 2.5-1.5 4-4 5M14 7h4v5c0 2.5-1.5 4-4 5"/>',
+  figure: '<path d="M4 20h16M4 20V4"/><path d="M8 16v-5M12 16V8M16 16v-7"/>',
+  error: '<path d="M12 4l9 16H3z"/><path d="M12 10v4M12 17v.5"/>',
+  word: '<path d="M5 4h9a4 4 0 0 1 4 4v12H9a4 4 0 0 1-4-4z"/><path d="M5 16a4 4 0 0 1 4-4h9"/>',
+  notes: '<path d="M6 3h9l4 4v14H6z"/><path d="M15 3v4h4M9 12h7M9 16h5"/>',
+  code: '<path d="M9 7l-5 5 5 5M15 7l5 5-5 5"/>',
+  question: '<circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.7.3-1 .9-1 1.7M12 17v.5"/>',
+  idea: '<path d="M12 3l2.5 5.5L20 9l-4 4 1 6-5-3-5 3 1-6-4-4 5.5-.5z"/>',
+  settings: '<circle cx="12" cy="12" r="3"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M5.6 18.4l2.1-2.1M16.3 7.7l2.1-2.1"/>',
+};
+const iconSvg = (name) => ICONS[name]
+  ? `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round">${ICONS[name]}</svg>`
+  : '';
+
+
 // ---------- 마크다운(최소) ----------
 function esc(s) {
   return s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -463,11 +485,11 @@ function toggleRadial() {
   const cy = r.top + r.height / 2;
   const items = state.presets.length
     ? state.presets
-    : [{ id: '__settings', name: '설정' }];
+    : [{ id: '__settings', name: '설정', symbol: 'Settings', icon: 'settings' }];
   const n = items.length;
   // 칸끼리 겹치지 않게 호를 따라 70px 간격을 두고, 개수가 많으면 반지름을 키운다
-  const GAP = 64;
-  const R = Math.max(120, (GAP * (n - 1)) / Math.PI);
+  const GAP = 62;
+  const R = Math.max(96, (GAP * (n - 1)) / Math.PI);
   const spread = n === 1 ? 0 : ((GAP * (n - 1)) / R) * (180 / Math.PI); // 펼칠 각도(도)
 
   // 오른쪽 공간이 없으면 아래, 아래도 없으면 위로 펼친다
@@ -478,14 +500,21 @@ function toggleRadial() {
   items.forEach((p, i) => {
     const a = n === 1 ? 0 : -spread / 2 + (spread * i) / (n - 1);
     const rad = ((base + a) * Math.PI) / 180;
-    // 주기율표 칸처럼: 왼쪽 위 번호는 누르면 바로 실행되는 키, 가운데는 기능의 영어 이름
+    // 원 안에는 아이콘, 왼쪽 위 작은 숫자는 누르면 바로 실행되는 키, 마우스를 올리면 아래에 이름이 뜬다
     const b = el('button', 'petal interactive');
-    const no = el('span', 'no');
-    no.textContent = i < 9 ? String(i + 1) : '';
+    const label = p.symbol || p.name;
+    const svg = iconSvg(p.icon);
+    b.innerHTML = svg || `<span class="initial"></span>`;
+    if (!svg) b.querySelector('.initial').textContent = label.slice(0, 1).toUpperCase();
+    if (i < 9 && p.id !== '__settings') {
+      const no = el('span', 'no');
+      no.textContent = String(i + 1);
+      b.append(no);
+    }
     const nm = el('span', 'nm');
-    nm.textContent = p.symbol || p.name;
-    b.append(no, nm);
-    b.title = p.id === '__settings' ? '' : `${p.name} · ${p.prompt || ''}`;
+    nm.textContent = label;
+    b.append(nm);
+    b.setAttribute('aria-label', `${label} (${p.name})`);
     b.style.left = `${cx + R * Math.cos(rad)}px`;
     b.style.top = `${cy + R * Math.sin(rad)}px`;
     b.style.animationDelay = `${i * 22}ms`;
