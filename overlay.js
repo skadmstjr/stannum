@@ -464,9 +464,10 @@ function toggleRadial() {
     ? state.presets
     : [{ id: '__settings', name: '설정' }];
   const n = items.length;
-  // 원끼리 겹치지 않게 호를 따라 60px 간격을 두고, 개수가 많으면 반지름을 키운다
-  const R = Math.max(90, (60 * (n - 1)) / Math.PI);
-  const spread = n === 1 ? 0 : ((60 * (n - 1)) / R) * (180 / Math.PI); // 펼칠 각도(도)
+  // 칸끼리 겹치지 않게 호를 따라 70px 간격을 두고, 개수가 많으면 반지름을 키운다
+  const GAP = 70;
+  const R = Math.max(100, (GAP * (n - 1)) / Math.PI);
+  const spread = n === 1 ? 0 : ((GAP * (n - 1)) / R) * (180 / Math.PI); // 펼칠 각도(도)
 
   // 오른쪽 공간이 없으면 아래, 아래도 없으면 위로 펼친다
   let base = 0;
@@ -476,8 +477,15 @@ function toggleRadial() {
   items.forEach((p, i) => {
     const a = n === 1 ? 0 : -spread / 2 + (spread * i) / (n - 1);
     const rad = ((base + a) * Math.PI) / 180;
+    // 주기율표 칸처럼: 왼쪽 위 번호는 누르면 바로 실행되는 키, 가운데는 기능 이름, 아래는 보내는 범위
     const b = el('button', 'petal interactive');
-    b.textContent = p.name;
+    const no = el('span', 'no');
+    no.textContent = i < 9 ? String(i + 1) : '';
+    const nm = el('span', 'nm');
+    nm.textContent = p.name;
+    const sc = el('span', 'sc');
+    sc.textContent = p.id === '__settings' ? '' : (p.scope === 'screen' ? '전체' : '주변');
+    b.append(no, nm, sc);
     b.title = p.prompt || '';
     b.style.left = `${cx + R * Math.cos(rad)}px`;
     b.style.top = `${cy + R * Math.sin(rad)}px`;
@@ -718,8 +726,14 @@ function clearAll() {
 
 // ---------- 키보드 ----------
 window.addEventListener('keydown', (e) => {
-  if (e.key !== 'Escape') return;
   const c = state.composer;
+  // + 메뉴가 펼쳐져 있을 때 숫자 키를 누르면 그 칸의 기능을 바로 보낸다
+  if (c && c.radial && /^[1-9]$/.test(e.key)) {
+    const p = state.presets[Number(e.key) - 1];
+    if (p) { e.preventDefault(); submit(p.id, c.input.value.trim()); }
+    return;
+  }
+  if (e.key !== 'Escape') return;
   if (c && c.card.querySelector('.slash.on')) { c.input.value = ''; renderSlash(); return; }
   if (c && c.radial) { toggleRadial(); return; }
   if (c || state.picking) { cancelComposer(); endPicking(); }

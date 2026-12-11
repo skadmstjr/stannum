@@ -210,7 +210,7 @@ async function startAsk() {
     overlay.setIgnoreMouseEvents(false);
     overlay.focus();
     overlay.webContents.send('pick-mode', {
-      presets: config.presets.map((p) => ({ id: p.id, name: p.name, prompt: p.prompt })),
+      presets: config.presets.map((p) => ({ id: p.id, name: p.name, prompt: p.prompt, scope: p.scope })),
       font: config.font,
       autoSpeak: config.autoSpeak,
       screen: { w: display.bounds.width, h: display.bounds.height },
