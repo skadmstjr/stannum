@@ -1,5 +1,5 @@
-// 주석 — 메인 프로세스
-// 단축키 → 화면 캡처 → 오버레이에서 지점 선택 → Claude Code(-p) 호출 → 말풍선 표시
+// Stannum — 메인 프로세스
+// 단축키 → 화면 캡처 → 오버레이에서 지점 선택 → (글자 인식) → Claude Code(-p) 호출 → 주석·형광펜 표시
 
 const {
   app, BrowserWindow, globalShortcut, screen, desktopCapturer,
@@ -14,6 +14,8 @@ const DEFAULT_CONFIG = {
   hotkey: 'Alt+Q',
   font: 'orbit',
   autoSpeak: false,
+  highlight: true,
+  configVersion: 2,
   claudePath: 'claude',
   model: '',
   aroundSize: { width: 900, height: 560 },
@@ -23,6 +25,7 @@ const DEFAULT_CONFIG = {
     { id: 'p3', name: '요약', symbol: 'Summary', icon: 'summary', scope: 'screen', prompt: '화면 전체 내용을 세 줄로 요약해 주세요.' },
     { id: 'p4', name: '풀이', symbol: 'Solve', icon: 'solve', scope: 'around', prompt: '가리킨 문제의 답과 풀이 과정을 단계별로 알려 주세요.' },
     { id: 'p5', name: '검토', symbol: 'Review', icon: 'review', scope: 'around', prompt: '가리킨 글이나 코드에서 틀린 점이나 고칠 점을 찾아 주세요. 고친 버전을 새로 쓰지 말고 문제만 짚어 주세요.' },
+    { id: 'p6', name: '핵심', symbol: 'Highlight', icon: 'highlight', scope: 'screen', prompt: '화면에서 가장 중요한 문장을 3~5개 골라 형광펜으로 표시해 주세요. 고른 문장마다 왜 중요한지 한 줄로 짧게 덧붙여 주세요.' },
   ],
 };
 
@@ -71,6 +74,12 @@ function loadConfig() {
       const d = DEFAULT_CONFIG.presets.find((x) => x.id === p.id);
       if (d && (!p.symbol || OLD.includes(p.symbol))) p.symbol = d.symbol;
       if (d && !p.icon) p.icon = d.icon;
+    }
+    // 형광펜 기능이 생기기 전 설정에는 '핵심' 기능을 하나 붙여 준다
+    if (!raw.configVersion || raw.configVersion < 2) {
+      if (!c.presets.some((p) => p.id === 'p6')) c.presets.push(structuredClone(DEFAULT_CONFIG.presets.find((p) => p.id === 'p6')));
+      c.configVersion = 2;
+      try { saveConfig(c); } catch { /* 무시 */ }
     }
     return c;
   } catch {
@@ -211,6 +220,7 @@ async function startAsk() {
       overlayDisplayId = display.id;
     }
     // 지점을 고르는 동안만 모니터 전체를 덮는다 (평소엔 주석 영역만 덮는다)
+    pickActive = true;
     overlayDisplay = display;
     overlay.setBounds(display.bounds);
 
@@ -221,6 +231,7 @@ async function startAsk() {
       presets: config.presets.map((p) => ({ id: p.id, name: p.name, symbol: p.symbol, icon: p.icon, prompt: p.prompt, scope: p.scope })),
       font: config.font,
       autoSpeak: config.autoSpeak,
+      highlight: config.highlight !== false,
       screen: { w: display.bounds.width, h: display.bounds.height },
       cursor: { x: point.x - display.bounds.x, y: point.y - display.bounds.y },
     });
@@ -254,7 +265,16 @@ const ANSWER_STYLE = [
   '- 사용자가 다른 언어를 요청하지 않으면 한국어로 답하세요.',
 ].join('\n');
 
-function buildPrompt(task, file, px, py, scope, attachments = []) {
+// 형광펜용 지시: 답의 근거가 된 화면 글자 줄 번호를 정해진 형식으로 끝에 적게 한다
+const SOURCE_RULE = [
+  '[근거 표시]',
+  '- 답이 위 [화면 글자] 목록의 내용에 근거했다면, 답의 맨 마지막 줄에 근거가 된 줄 번호를 <<근거: 3, 7>> 형식으로 적으세요.',
+  '- 형광펜을 칠해 달라는 요청이면 칠할 줄 번호를 같은 형식으로 적으세요.',
+  '- 근거는 꼭 필요한 줄만 고르고(보통 1~5줄), 화면 글자가 근거가 아니면 이 줄을 쓰지 마세요.',
+  '- 답 본문에는 줄 번호를 언급하지 마세요.',
+].join('\n');
+
+function buildPrompt(task, file, px, py, scope, attachments = [], ocrLines = []) {
   const target = scope === 'screen'
     ? '화면 전체가 질문의 대상입니다. 가리킨 지점은 참고만 하세요.'
     : '가리킨 지점 바로 주변의 내용이 질문의 대상입니다.';
@@ -270,9 +290,86 @@ function buildPrompt(task, file, px, py, scope, attachments = []) {
     lines.push('', '[첨부 파일] 사용자가 함께 보낸 파일입니다. Read 도구로 열어서 질문에 참고하세요.');
     for (const a of attachments) lines.push(`- ./${a.file} (원래 이름: ${a.name})`);
   }
+  if (ocrLines.length) {
+    lines.push('', '[화면 글자] 캡처 이미지에서 읽어 낸 글자를 줄 단위로 번호를 붙인 것입니다. 글자 인식이라 조금 틀릴 수 있으니 이미지와 함께 보세요.');
+    for (const l of ocrLines) lines.push(`${l.id}: ${l.text}`);
+    lines.push('', SOURCE_RULE);
+  }
   lines.push('', ANSWER_STYLE);
   return lines.join('\n');
 }
+
+// ---------- 글자 인식(OCR) ----------
+// 윈도우에 기본으로 들어 있는 OCR을 PowerShell로 부른다. 실패하면 형광펜만 빠지고 답은 그대로 나간다
+const OCR_MAX_SIDE = 2400;
+const OCR_MAX_LINES = 150;
+
+function runOcr(pngPath) {
+  return new Promise((resolve) => {
+    if (process.platform !== 'win32') { resolve(null); return; }
+    const script = path.join(__dirname, 'ocr.ps1');
+    const child = spawn('powershell', ['-NoProfile', '-NoLogo', '-ExecutionPolicy', 'Bypass', '-File', script, '-Path', pngPath], { windowsHide: true });
+    const out = [];
+    child.stdout.on('data', (d) => out.push(d));
+    child.on('error', (e) => { log('OCR 실행 실패', e); resolve(null); });
+    const timer = setTimeout(() => { killTree(child); }, 20000);
+    child.on('close', () => {
+      clearTimeout(timer);
+      try {
+        const j = JSON.parse(Buffer.concat(out).toString('utf8').trim().replace(/^\uFEFF/, ''));
+        if (!j.ok) { log('OCR 실패', j.error); resolve(null); return; }
+        const lines = Array.isArray(j.lines) ? j.lines : (j.lines ? [j.lines] : []);
+        resolve({ width: j.width, height: j.height, lines });
+      } catch (e) {
+        log('OCR 결과를 읽지 못함', e);
+        resolve(null);
+      }
+    });
+  });
+}
+
+// 이미지(실제 픽셀)를 OCR해서 각 줄의 위치를 모니터 기준 논리 좌표로 바꿔 돌려준다
+// origin: 이미지 왼쪽 위가 모니터의 어느 실제 픽셀인지, k: 논리 좌표 → 실제 픽셀 배율
+async function ocrImage(img, origin, k) {
+  const { width, height } = img.getSize();
+  const f = Math.min(1, OCR_MAX_SIDE / Math.max(width, height));
+  const src = f < 1 ? img.resize({ width: Math.round(width * f), height: Math.round(height * f), quality: 'best' }) : img;
+  const file = path.join(CAPTURE_DIR, `capture-ocr-${Date.now()}.png`);
+  fs.writeFileSync(file, src.toPNG());
+  const started = Date.now();
+  const r = await runOcr(file);
+  if (!r) return [];
+  log('OCR', `${r.lines.length}줄`, `${Date.now() - started}ms`);
+  return r.lines
+    .filter((l) => l && String(l.t || '').trim())
+    .slice(0, OCR_MAX_LINES)
+    .map((l, i) => ({
+      id: i + 1,
+      text: String(l.t).trim(),
+      box: {
+        x: (origin.x + l.x / f) / k,
+        y: (origin.y + l.y / f) / k,
+        w: l.w / f / k,
+        h: l.h / f / k,
+      },
+    }));
+}
+
+// 답 끝의 <<근거: 1, 2>>를 떼어 내고, 그 번호의 줄 위치를 돌려준다
+function extractSources(text, ocrLines) {
+  const re = /<<\s*근거\s*:\s*([\d,\s]+)>>/g;
+  const ids = new Set();
+  let m;
+  while ((m = re.exec(text))) for (const n of m[1].split(/[,\s]+/)) if (n) ids.add(Number(n));
+  const clean = text.replace(re, '').replace(/\s+$/, '');
+  const highlights = ocrLines
+    .filter((l) => ids.has(l.id))
+    .map((l) => ({ ...l.box, text: l.text }));
+  return { text: clean, highlights };
+}
+
+// 질문한 대화(session)마다 그때 읽은 화면 글자를 기억해서, 이어서 질문할 때도 형광펜을 칠할 수 있게 한다
+const sessionLines = new Map();
 
 // 첨부 파일은 Claude Code가 읽을 수 있는 작업 폴더로 복사해서 넘긴다
 const MAX_ATTACH = 5;
@@ -482,9 +579,21 @@ ipcMain.handle('ask', async (e, req) => {
   const attached = copyAttachments(req.files);
   if (attached.error) return { error: attached.error };
 
+  let ocrLines = [];
+  if (config.highlight !== false) {
+    ocrLines = await ocrImage(cropped, { x: rect.x, y: rect.y }, k);
+  }
+
   log('질문', preset ? preset.name : question, file, attached.list.length ? `첨부 ${attached.list.length}개` : '');
-  const prompt = buildPrompt(task, file, px, py, scope, attached.list);
-  const result = await runClaude(prompt, null, streamTo(e.sender, req.reqId));
+  const prompt = buildPrompt(task, file, px, py, scope, attached.list, ocrLines);
+  const raw = await runClaude(prompt, null, streamTo(e.sender, req.reqId));
+  let result = raw;
+  if (!raw.error) {
+    const src = extractSources(raw.text || '', ocrLines);
+    result = { ...raw, text: src.text, highlights: src.highlights };
+    if (raw.sessionId && ocrLines.length) sessionLines.set(raw.sessionId, ocrLines);
+    if (src.highlights.length) log('형광펜', `${src.highlights.length}줄`);
+  }
   log('응답', result.error ? `오류: ${result.error}` : `${(result.text || '').length}자`);
   return result;
 });
@@ -492,7 +601,120 @@ ipcMain.handle('ask', async (e, req) => {
 ipcMain.handle('follow-up', async (e, req) => {
   const question = String(req.question || '').trim();
   if (!question) return { error: '질문을 입력하세요.' };
-  return runClaude(`${question}\n\n${ANSWER_STYLE}`, req.sessionId, streamTo(e.sender, req.reqId));
+  const ocrLines = sessionLines.get(req.sessionId) || [];
+  const rule = ocrLines.length ? `\n\n${SOURCE_RULE}\n(줄 번호는 처음에 준 [화면 글자] 목록 기준입니다)` : '';
+  const raw = await runClaude(`${question}${rule}\n\n${ANSWER_STYLE}`, req.sessionId, streamTo(e.sender, req.reqId));
+  if (raw.error) return raw;
+  const src = extractSources(raw.text || '', ocrLines);
+  if (raw.sessionId && ocrLines.length) sessionLines.set(raw.sessionId, ocrLines);
+  return { ...raw, text: src.text, highlights: src.highlights };
+});
+
+// ---------- 형광펜 아래 화면이 바뀌었는지 살피기 ----------
+// 형광펜은 캡처한 순간의 위치에 그려지므로, 스크롤 등으로 그 아래 화면이 바뀌면 알려서 숨기게 한다.
+// 주석 창 자체도 캡처에 찍히므로, 처음 찍은 모습을 기준으로 삼고 그 뒤의 변화만 본다.
+const watchers = new Map(); // annId → { rects, base }
+let watchTimer = null;
+let pickActive = false;
+const WATCH_SCALE = 0.5;
+
+function sampleRects(bitmap, size, rects) {
+  // 각 영역을 4px 간격으로 훑어 밝기 값을 모은다
+  const out = [];
+  for (const r of rects) {
+    const x1 = Math.max(0, Math.floor(r.x * WATCH_SCALE)); const y1 = Math.max(0, Math.floor(r.y * WATCH_SCALE));
+    const x2 = Math.min(size.width, Math.ceil((r.x + r.w) * WATCH_SCALE)); const y2 = Math.min(size.height, Math.ceil((r.y + r.h) * WATCH_SCALE));
+    for (let y = y1; y < y2; y += 2) {
+      for (let x = x1; x < x2; x += 4) {
+        const i = (y * size.width + x) * 4;
+        out.push((bitmap[i] + bitmap[i + 1] + bitmap[i + 2]) / 3);
+      }
+    }
+  }
+  return out;
+}
+
+async function watchTick() {
+  if (!watchers.size) { clearInterval(watchTimer); watchTimer = null; return; }
+  if (pickActive || !overlayDisplay) return;
+  try {
+    const d = overlayDisplay;
+    const scale = (d.scaleFactor || 1) * WATCH_SCALE;
+    const size = { width: Math.round(d.bounds.width * scale), height: Math.round(d.bounds.height * scale) };
+    const sources = await desktopCapturer.getSources({ types: ['screen'], thumbnailSize: size });
+    const src = sources.find((s) => s.display_id === String(d.id)) || sources[0];
+    if (!src) return;
+    const img = src.thumbnail;
+    const real = img.getSize();
+    const bmp = img.toBitmap();
+    // 논리 좌표 → 이 썸네일 픽셀로: WATCH_SCALE을 곱하되 실제 크기에 맞춰 보정
+    const adj = real.width / (d.bounds.width * WATCH_SCALE);
+    for (const [annId, w] of watchers) {
+      const rects = w.rects.map((r) => ({ x: r.x * adj, y: r.y * adj, w: r.w * adj, h: r.h * adj }));
+      const vals = sampleRects(bmp, real, rects);
+      if (!w.base) { w.base = vals; continue; }
+      let diff = 0;
+      const n = Math.min(vals.length, w.base.length);
+      for (let i = 0; i < n; i++) diff += Math.abs(vals[i] - w.base[i]);
+      diff = n ? diff / n : 0;
+      if (diff > 14) {
+        watchers.delete(annId);
+        log('형광펜 아래 화면 바뀜', Math.round(diff));
+        if (overlay && !overlay.isDestroyed()) overlay.webContents.send('highlights-stale', { annId });
+      }
+    }
+  } catch (e) {
+    log('형광펜 감시 오류', e);
+  }
+}
+
+ipcMain.on('watch-highlights', (_e, { annId, rects }) => {
+  if (!rects || !rects.length) { watchers.delete(annId); return; }
+  watchers.set(annId, { rects, base: null });
+  if (!watchTimer) watchTimer = setInterval(watchTick, 1500);
+});
+ipcMain.on('unwatch-highlights', (_e, { annId }) => watchers.delete(annId));
+ipcMain.on('pick-ended', () => {
+  pickActive = false;
+  // 지점 고르기 화면이 사라진 뒤의 모습을 새 기준으로 삼는다
+  for (const w of watchers.values()) w.base = null;
+});
+
+// 같은 문장이 지금 화면 어디에 있는지 글자로 다시 찾는다 (AI를 다시 부르지 않는다)
+function norm(s) {
+  return String(s).toLowerCase().replace(/[\s\p{P}\p{S}]/gu, '');
+}
+function similarity(a, b) {
+  if (!a || !b) return 0;
+  if (a === b) return 1;
+  const grams = (s) => { const g = new Map(); for (let i = 0; i < s.length - 1; i++) { const k = s.slice(i, i + 2); g.set(k, (g.get(k) || 0) + 1); } return g; };
+  const ga = grams(a); const gb = grams(b);
+  let inter = 0;
+  for (const [k, v] of ga) inter += Math.min(v, gb.get(k) || 0);
+  return (2 * inter) / (Math.max(1, a.length - 1) + Math.max(1, b.length - 1));
+}
+
+ipcMain.handle('refind-highlights', async (_e, { texts }) => {
+  const d = overlayDisplay;
+  if (!d || !Array.isArray(texts) || !texts.length) return [];
+  const wasVisible = overlay.isVisible();
+  if (wasVisible) { overlay.hide(); await wait(150); }
+  let image;
+  try { image = await captureDisplay(d); } finally { if (wasVisible) overlay.showInactive(); }
+  const k = image.getSize().width / d.bounds.width;
+  const lines = await ocrImage(image, { x: 0, y: 0 }, k);
+  const found = [];
+  for (const t of texts) {
+    const nt = norm(t);
+    let best = null; let bestScore = 0;
+    for (const l of lines) {
+      const sc = similarity(nt, norm(l.text));
+      if (sc > bestScore) { bestScore = sc; best = l; }
+    }
+    if (best && bestScore >= 0.6) found.push({ ...best.box, text: best.text });
+  }
+  log('형광펜 다시 찾기', `${found.length}/${texts.length}`);
+  return found;
 });
 
 ipcMain.handle('get-config', () => ({ config, defaults: DEFAULT_CONFIG }));
@@ -513,6 +735,8 @@ ipcMain.handle('save-config', (_e, next) => {
     hotkey: String(next.hotkey || '').trim() || DEFAULT_CONFIG.hotkey,
     font: ['orbit', 'pretendard', 'system'].includes(next.font) ? next.font : 'orbit',
     autoSpeak: !!next.autoSpeak,
+    highlight: next.highlight !== false,
+    configVersion: 2,
     claudePath: String(next.claudePath || '').trim() || 'claude',
     model: String(next.model || '').trim(),
     aroundSize: {

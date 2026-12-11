@@ -13,6 +13,7 @@ const dim = document.getElementById('dim');
 const hint = document.getElementById('hint');
 const toastEl = document.getElementById('toast');
 const links = document.getElementById('links');
+const marks = document.getElementById('marks');
 const SVG_NS = 'http://www.w3.org/2000/svg';
 
 const state = {
@@ -22,7 +23,9 @@ const state = {
   dragging: null,   // { ann, dx, dy }
   annotations: new Set(),
   autoSpeak: false,
+  highlight: true,
 };
+let annSeq = 0;
 
 const SCREEN = { w: window.screen.width, h: window.screen.height };
 const OFF = { x: 0, y: 0 }; // 지금 창이 모니터의 어디서부터 시작하는지
@@ -78,6 +81,12 @@ async function fitRegion() {
     y1 = Math.min(y1, ann.y, r.top);
     x2 = Math.max(x2, ann.x, r.right);
     y2 = Math.max(y2, ann.y, r.top + Math.max(r.height, maxNoteH));
+    if (ann.hlShown) {
+      for (const h of ann.highlights) {
+        x1 = Math.min(x1, h.x - 4); y1 = Math.min(y1, h.y - 4);
+        x2 = Math.max(x2, h.x + h.w + 4); y2 = Math.max(y2, h.y + h.h + 4);
+      }
+    }
   }
   const pad = 20;
   const next = {
@@ -119,10 +128,12 @@ window.addEventListener('mousemove', (e) => {
 
 window.addEventListener('mouseup', () => {
   if (!state.dragging) return;
-  state.dragging.ann.card.classList.remove('dragging');
+  const { ann } = state.dragging;
+  ann.card.classList.remove('dragging');
   state.dragging = null;
   setInteractive(false);
   scheduleRegion();
+  setTimeout(() => watchHighlights(ann), 300);
 });
 
 // 파일을 창에 떨어뜨렸을 때 그 파일을 열어 버리지 않도록 막는다
@@ -182,6 +193,7 @@ const ICONS = {
   notes: '<path d="M6 3h9l4 4v14H6z"/><path d="M15 3v4h4M9 12h7M9 16h5"/>',
   code: '<path d="M9 7l-5 5 5 5M15 7l5 5-5 5"/>',
   question: '<circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.7.3-1 .9-1 1.7M12 17v.5"/>',
+  highlight: '<path d="M14.5 4.5l5 5L10 19H5v-5z"/><path d="M12 7l5 5M4 21h8"/>',
   idea: '<path d="M12 3l2.5 5.5L20 9l-4 4 1 6-5-3-5 3 1-6-4-4 5.5-.5z"/>',
   settings: '<circle cx="12" cy="12" r="3"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M5.6 18.4l2.1-2.1M16.3 7.7l2.1-2.1"/>',
 };
@@ -282,9 +294,10 @@ function setSpeakLabel(ann, on) {
 }
 
 // ---------- 지점 고르기 ----------
-api.onPickMode(({ presets, font, screen, autoSpeak }) => {
+api.onPickMode(({ presets, font, screen, autoSpeak, highlight }) => {
   state.presets = presets || [];
   state.autoSpeak = !!autoSpeak;
+  state.highlight = highlight !== false;
   if (font) document.documentElement.dataset.font = font;
   if (screen) { SCREEN.w = screen.w; SCREEN.h = screen.h; }
   // 메인이 창을 모니터 전체로 펼쳐 둔 상태다
@@ -384,6 +397,7 @@ function endPicking() {
   hint.classList.remove('on');
   setInteractive(false);
   scheduleRegion();
+  api.pickEnded();
 }
 
 // ---------- 첨부 파일 ----------
@@ -557,8 +571,9 @@ async function submit(presetId, question) {
 function createNote(x, y, marker, tag, title) {
   const note = el('div', 'note interactive');
   note.innerHTML = '<div class="head"><span class="tag"></span><span class="title"></span>'
-    + '<span class="acts"><button class="speak">듣기</button><button class="copy">복사</button><button class="close">닫기</button></span></div>'
+    + '<span class="acts"><button class="mark-toggle" hidden>형광펜</button><button class="speak">듣기</button><button class="copy">복사</button><button class="close">닫기</button></span></div>'
     + '<div class="body"></div>'
+    + '<div class="hlbar" hidden><span class="hlmsg"></span><button class="refind">다시 찾기</button></div>'
     + '<form class="follow"><input type="text" maxlength="2000" placeholder="이어서 질문하세요" disabled></form>';
   note.querySelector('.tag').textContent = `※ ${tag}`;
   note.querySelector('.title').textContent = title;
@@ -567,9 +582,20 @@ function createNote(x, y, marker, tag, title) {
   const path = document.createElementNS(SVG_NS, 'path');
   links.append(path);
 
-  const ann = { x, y, marker, card: note, path, body: note.querySelector('.body'), sessionId: null, lastText: '' };
+  const ann = {
+    id: ++annSeq, x, y, marker, card: note, path, body: note.querySelector('.body'),
+    sessionId: null, lastText: '', highlights: [], hlEls: [], hlShown: false,
+  };
   state.annotations.add(ann);
   placeNote(ann);
+
+  // 주석에 마우스를 올리면 그 주석의 형광펜이 진해져서 어느 답의 근거인지 보인다
+  note.addEventListener('mouseenter', () => ann.hlEls.forEach((h) => h.classList.add('focus')));
+  note.addEventListener('mouseleave', () => ann.hlEls.forEach((h) => h.classList.remove('focus')));
+  note.querySelector('.mark-toggle').addEventListener('click', () => {
+    if (ann.hlShown) hideHighlights(ann); else showHighlights(ann);
+  });
+  note.querySelector('.refind').addEventListener('click', () => refind(ann));
 
   note.querySelector('.close').addEventListener('click', () => removeAnnotation(ann));
   note.querySelector('.copy').addEventListener('click', (e) => {
@@ -669,6 +695,11 @@ function finishTurn(ann, turn, res) {
     ann.lastText = res.text || '';
     if (res.sessionId) ann.sessionId = res.sessionId;
     if (state.autoSpeak && ann.lastText) speak(ann, ann.lastText);
+    if (state.highlight && res.highlights && res.highlights.length) {
+      ann.highlights = res.highlights;
+      setBar(ann, '');
+      showHighlights(ann);
+    }
   } else {
     turn.error = (res && res.error) || '알 수 없는 오류가 발생했습니다.';
   }
@@ -691,7 +722,10 @@ function renderTurn(turn) {
     div.innerHTML = '<div class="wait">화면을 읽고 있습니다<span class="caret"></span></div>';
     return;
   }
-  const text = turn.target.slice(0, turn.shown) + (streaming ? CARET : '');
+  let visible = turn.target.slice(0, turn.shown);
+  const tag = visible.indexOf('<<'); // 답 끝의 <<근거: …>>는 형광펜용이라 화면에 보이지 않게 한다
+  if (tag >= 0) visible = visible.slice(0, tag).replace(/\s+$/, '');
+  const text = visible + (streaming ? CARET : '');
   div.innerHTML = md(text).replace(CARET, '<span class="caret"></span>');
 }
 
@@ -737,8 +771,91 @@ function updateLink(ann) {
   ann.path.setAttribute('d', `M ${ann.x} ${ann.y} L ${knee} ${ay} L ${ax} ${ay}`);
 }
 
+// ---------- 형광펜 ----------
+function showHighlights(ann) {
+  clearHighlightEls(ann);
+  ann.highlights.forEach((h, i) => {
+    const d = el('div', 'hl');
+    d.style.left = `${h.x - 3}px`;
+    d.style.top = `${h.y - 2}px`;
+    d.style.width = `${h.w + 6}px`;
+    d.style.height = `${h.h + 4}px`;
+    d.style.animationDelay = `${i * 90}ms`;
+    marks.append(d);
+    ann.hlEls.push(d);
+  });
+  ann.hlShown = ann.highlights.length > 0;
+  const t = ann.card.querySelector('.mark-toggle');
+  t.hidden = !ann.highlights.length;
+  t.textContent = '형광펜 끄기';
+  scheduleRegion();
+  setTimeout(() => watchHighlights(ann), 600);
+}
+
+function hideHighlights(ann) {
+  clearHighlightEls(ann);
+  ann.hlShown = false;
+  api.unwatchHighlights(ann.id);
+  const t = ann.card.querySelector('.mark-toggle');
+  t.textContent = '형광펜';
+  scheduleRegion();
+}
+
+function clearHighlightEls(ann) {
+  ann.hlEls.forEach((d) => d.remove());
+  ann.hlEls = [];
+}
+
+// 주석과 겹치지 않는 형광펜 영역만 골라서, 그 아래 화면이 바뀌는지 메인에게 지켜봐 달라고 한다
+function watchHighlights(ann) {
+  if (!ann.hlShown || !state.annotations.has(ann)) return;
+  const notes = [...state.annotations].map((a) => {
+    const r = rectOf(a.card);
+    return { l: r.left - 8, t: r.top - 8, r: r.right + 8, b: r.top + Math.max(r.height, SCREEN.h * 0.64 + 40) };
+  });
+  const rects = ann.highlights.filter((h) => !notes.some((n) => h.x < n.r && h.x + h.w > n.l && h.y < n.b && h.y + h.h > n.t));
+  api.watchHighlights(ann.id, rects.map((h) => ({ x: h.x, y: h.y, w: h.w, h: h.h })));
+}
+
+function setBar(ann, msg) {
+  const bar = ann.card.querySelector('.hlbar');
+  bar.hidden = !msg;
+  bar.querySelector('.hlmsg').textContent = msg;
+}
+
+api.onHighlightsStale(({ annId }) => {
+  const ann = [...state.annotations].find((a) => a.id === annId);
+  if (!ann || !ann.hlShown) return;
+  clearHighlightEls(ann);
+  ann.hlShown = false;
+  ann.card.querySelector('.mark-toggle').hidden = true;
+  setBar(ann, '화면이 바뀌어서 형광펜을 숨겼습니다.');
+  scheduleRegion();
+});
+
+// 같은 문장을 지금 화면에서 글자로 다시 찾아 칠한다 (AI를 다시 부르지 않는다)
+async function refind(ann) {
+  const btn = ann.card.querySelector('.refind');
+  if (btn.disabled) return;
+  btn.disabled = true;
+  btn.textContent = '찾는 중';
+  const found = await api.refindHighlights(ann.highlights.map((h) => h.text));
+  btn.disabled = false;
+  btn.textContent = '다시 찾기';
+  if (!state.annotations.has(ann)) return;
+  if (found.length) {
+    ann.highlights = found;
+    setBar(ann, '');
+    showHighlights(ann);
+  } else {
+    setBar(ann, '지금 화면에서 그 문장을 찾지 못했습니다.');
+  }
+}
+
 function removeAnnotation(ann) {
   if (speakingAnn === ann) stopSpeaking();
+  clearHighlightEls(ann);
+  api.unwatchHighlights(ann.id);
   ann.card.remove();
   ann.marker.remove();
   ann.path.remove();
