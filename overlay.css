@@ -136,7 +136,7 @@ html, body {
 /* 질문 입력 */
 .composer {
   position: absolute;
-  width: 480px;
+  width: 520px;
   animation: rise 0.16s ease-out;
 }
 .composer .bar {
@@ -160,6 +160,8 @@ html, body {
 }
 .tool:hover { color: var(--point); }
 .tool.scope.on { color: var(--point); border-bottom: 1px solid var(--point); }
+.tool.agent { color: var(--ink); font-weight: 600; }
+.tool[hidden] { display: none; }
 
 /* 첨부한 파일: 누르면 빠진다 */
 .files { display: flex; flex-wrap: wrap; gap: 6px 12px; padding-left: 29px; }

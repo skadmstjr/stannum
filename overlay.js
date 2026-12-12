@@ -294,8 +294,11 @@ function setSpeakLabel(ann, on) {
 }
 
 // ---------- 지점 고르기 ----------
-api.onPickMode(({ presets, font, screen, autoSpeak, highlight, askScope }) => {
+api.onPickMode(({ presets, font, screen, autoSpeak, highlight, askScope, agent, agents }) => {
   state.presets = presets || [];
+  state.agents = (agents || []).filter((a) => a.installed);
+  if (!state.agents.length) state.agents = agents || [];
+  state.agent = agent || 'claude';
   state.askScope = askScope === 'screen' ? 'screen' : 'around';
   state.autoSpeak = !!autoSpeak;
   state.highlight = highlight !== false;
@@ -329,6 +332,7 @@ function placeComposer(x, y) {
   card.innerHTML = '<div class="bar"><span class="sym">※</span>'
     + '<input class="q" type="text" maxlength="2000" placeholder="질문하거나 /로 빠른 기능을 고르세요">'
     + '<button class="tool scope" title="직접 쓴 질문을 보낼 때 클릭한 주변만 보낼지, 화면 전체를 보낼지 고릅니다. 빠른 기능은 각 기능의 범위를 따릅니다."></button>'
+    + '<button class="tool agent" title="이번 질문을 받을 AI입니다. 누를 때마다 설치된 AI로 바뀝니다."></button>'
     + '<button class="tool attach" title="파일을 함께 보냅니다. 파일을 여기로 끌어다 놓아도 됩니다.">파일</button>'
     + '<button class="tool voice" title="윈도우 음성 입력(Win+H)으로 말해서 입력합니다">음성</button>'
     + '<button class="plus" title="빠른 기능">+</button></div>'
@@ -351,6 +355,22 @@ function placeComposer(x, y) {
   scopeBtn.addEventListener('click', () => {
     c.scope = c.scope === 'screen' ? 'around' : 'screen';
     paintScope();
+    input.focus();
+  });
+
+  // AI 버튼: 누를 때마다 설치된 AI 사이에서 바뀐다
+  c.agent = state.agent;
+  const agentBtn = card.querySelector('.agent');
+  const paintAgent = () => {
+    const a = state.agents.find((x) => x.id === c.agent) || { label: c.agent };
+    agentBtn.textContent = a.label;
+  };
+  paintAgent();
+  agentBtn.hidden = state.agents.length < 2;
+  agentBtn.addEventListener('click', () => {
+    const i = state.agents.findIndex((x) => x.id === c.agent);
+    c.agent = state.agents[(i + 1) % state.agents.length].id;
+    paintAgent();
     input.focus();
   });
 
@@ -568,18 +588,19 @@ async function submit(presetId, question) {
   if (!presetId && !question) return;
 
   const preset = state.presets.find((p) => p.id === presetId);
-  const { x, y, marker, files, scope } = c;
+  const { x, y, marker, files, scope, agent } = c;
 
   c.card.remove();
   if (c.radial) c.radial.remove();
   state.composer = null;
 
   const fileNote = files.length ? `파일 ${files.length}개` : '';
-  const title = [question, fileNote].filter(Boolean).join(' · ');
+  const agentLabel = state.agents.length > 1 ? ((state.agents.find((a) => a.id === agent) || {}).label || '') : '';
+  const title = [agentLabel, question, fileNote].filter(Boolean).join(' · ');
   const ann = createNote(x, y, marker, preset ? preset.name : '질문', title);
   endPicking();
   const turn = startTurn(ann);
-  const res = await api.ask({ x, y, presetId: presetId || null, question, files, scope, reqId: turn.reqId });
+  const res = await api.ask({ x, y, presetId: presetId || null, question, files, scope, agent, reqId: turn.reqId });
   finishTurn(ann, turn, res);
 }
 

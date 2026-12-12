@@ -9,6 +9,7 @@ const path = require('path');
 const fs = require('fs');
 const os = require('os');
 const { spawn, exec } = require('child_process');
+const { AGENTS, runAgent, detectInstalled, imageHint, attachHint } = require('./agents');
 
 const DEFAULT_CONFIG = {
   hotkey: 'Alt+Q',
@@ -18,8 +19,9 @@ const DEFAULT_CONFIG = {
   webSearch: true,
   askScope: 'around',
   configVersion: 2,
-  claudePath: 'claude',
-  model: '',
+  agent: 'claude',
+  models: { claude: '', codex: '', gemini: '' },
+  paths: { claude: 'claude', codex: 'codex', gemini: 'agy' },
   aroundSize: { width: 900, height: 560 },
   presets: [
     { id: 'p1', name: '설명', symbol: 'Explain', icon: 'explain', scope: 'around', prompt: '가리킨 부분이 무엇인지, 무슨 뜻인지 쉽게 설명해 주세요.' },
@@ -50,6 +52,7 @@ let tray = null;
 let overlayDisplayId = null;
 let overlayDisplay = null;
 let keyHelper = null;
+let installedCache = null; // 어떤 AI 도구가 설치돼 있는지 (시작할 때와 설정을 열 때 확인)
 let lastCapture = null; // { image, display }
 let busyCapturing = false;
 
@@ -77,6 +80,21 @@ function loadConfig() {
       if (d && (!p.symbol || OLD.includes(p.symbol))) p.symbol = d.symbol;
       if (d && !p.icon) p.icon = d.icon;
     }
+    // 예전 설정(Claude 하나만 쓰던 때)의 모델·실행 경로를 새 형식으로 옮긴다
+    c.models = { ...DEFAULT_CONFIG.models, ...(raw.models || {}) };
+    c.paths = { ...DEFAULT_CONFIG.paths, ...(raw.paths || {}) };
+    if (!raw.models && raw.model) c.models.claude = raw.model;
+    if (!raw.paths && raw.claudePath) c.paths.claude = raw.claudePath;
+    if (!AGENTS[c.agent]) c.agent = 'claude';
+    // Gemini CLI → Antigravity CLI로 바뀌면서 실행 파일과 모델 이름이 달라졌다
+    if (c.paths.gemini === 'gemini') c.paths.gemini = 'agy';
+    if (['flash-lite', 'flash', 'pro'].includes(c.models.gemini)) c.models.gemini = '';
+    // 직접 적던 모델 이름(예: Sonnet)이 목록의 이름과 대소문자만 다르면 목록 값으로 맞춘다
+    for (const id of Object.keys(AGENTS)) {
+      const hit = AGENTS[id].models.find(([v]) => v && v.toLowerCase() === String(c.models[id] || '').toLowerCase());
+      if (hit) c.models[id] = hit[0];
+    }
+    delete c.model; delete c.claudePath;
     // 형광펜 기능이 생기기 전 설정에는 '핵심' 기능을 하나 붙여 준다
     if (!raw.configVersion || raw.configVersion < 2) {
       if (!c.presets.some((p) => p.id === 'p6')) c.presets.push(structuredClone(DEFAULT_CONFIG.presets.find((p) => p.id === 'p6')));
@@ -235,6 +253,8 @@ async function startAsk() {
       autoSpeak: config.autoSpeak,
       highlight: config.highlight !== false,
       askScope: config.askScope,
+      agent: config.agent,
+      agents: Object.entries(AGENTS).map(([id, a]) => ({ id, label: a.label, installed: installedCache ? installedCache[id] !== false : true })),
       screen: { w: display.bounds.width, h: display.bounds.height },
       cursor: { x: point.x - display.bounds.x, y: point.y - display.bounds.y },
     });
@@ -283,7 +303,7 @@ const SOURCE_RULE = [
   '- 답 본문에는 줄 번호를 언급하지 마세요.',
 ].join('\n');
 
-function buildPrompt(task, file, px, py, scope, attachments = [], ocrLines = []) {
+function buildPrompt(agent, task, file, px, py, scope, attachments = [], ocrLines = []) {
   const target = scope === 'screen'
     ? '화면 전체가 질문의 대상입니다. 가리킨 지점은 참고만 하세요.'
     : '가리킨 지점 바로 주변의 내용이 질문의 대상입니다.';
@@ -291,13 +311,13 @@ function buildPrompt(task, file, px, py, scope, attachments = [], ocrLines = [])
     task,
     '',
     '[화면 정보]',
-    `- 캡처 이미지: ./${file} (먼저 Read 도구로 이 이미지를 열어서 보세요)`,
+    imageHint(agent, file),
     `- 사용자가 가리킨 지점: 이미지 기준 가로 ${px}px, 세로 ${py}px`,
     `- ${target}`,
   ];
   if (attachments.length) {
-    lines.push('', '[첨부 파일] 사용자가 함께 보낸 파일입니다. Read 도구로 열어서 질문에 참고하세요.');
-    for (const a of attachments) lines.push(`- ./${a.file} (원래 이름: ${a.name})`);
+    lines.push('', '[첨부 파일] 사용자가 함께 보낸 파일입니다. 열어서 질문에 참고하세요.');
+    for (const a of attachments) lines.push(`- ${attachHint(agent, a.file)} (원래 이름: ${a.name})`);
   }
   if (ocrLines.length) {
     lines.push('', '[화면 글자] 캡처 이미지에서 읽어 낸 글자를 줄 단위로 번호를 붙인 것입니다. 글자 인식이라 조금 틀릴 수 있으니 이미지와 함께 보세요.');
@@ -421,95 +441,20 @@ function killTree(child) {
   else child.kill('SIGKILL');
 }
 
-// Claude Code를 스트리밍 모드로 실행해서 답이 만들어지는 대로 onEvent로 넘긴다
-function runClaude(prompt, sessionId, onEvent = () => {}) {
-  return new Promise((resolve) => {
-    const args = [
-      '-p', '--output-format', 'stream-json', '--verbose', '--include-partial-messages',
-      // 화면·첨부 파일 읽기는 항상, 웹 검색은 설정에서 허용했을 때만 쓰게 한다
-      '--allowedTools', config.webSearch ? 'Read,WebSearch,WebFetch' : 'Read',
-    ];
-    if (config.model && /^[\w.\-:\[\]]+$/.test(config.model)) args.push('--model', config.model);
-    if (sessionId && /^[\w-]+$/.test(sessionId)) args.push('--resume', sessionId);
-
-    const exe = /\s/.test(config.claudePath) ? `"${config.claudePath}"` : config.claudePath;
-    let child;
-    try {
-      // 사용자 입력은 인자가 아니라 표준입력으로만 넘긴다
-      child = spawn(exe, args, { cwd: CAPTURE_DIR, shell: true, windowsHide: true });
-    } catch (e) {
-      resolve({ error: `Claude Code를 실행하지 못했습니다. ${e.message}` });
-      return;
-    }
-
-    let buf = '';
-    let final = null;
-    const err = [];
-    const tail = [];
-
-    const handleLine = (line) => {
-      if (!line.trim()) return;
-      let j;
-      try { j = JSON.parse(line); } catch { tail.push(line); return; }
-      if (j.type === 'stream_event' && j.event) {
-        const ev = j.event;
-        // 새 메시지가 시작되면 앞서 흘러나온 중간 말(도구 쓰기 전 혼잣말 등)은 지운다
-        if (ev.type === 'message_start') onEvent({ reset: true });
-        if (ev.type === 'content_block_delta' && ev.delta && ev.delta.type === 'text_delta') {
-          onEvent({ delta: ev.delta.text });
-        }
-        // 지금 무엇을 하는 중인지 알려서 기다리는 동안 보여 준다
-        if (ev.type === 'content_block_start' && ev.content_block && ev.content_block.type === 'tool_use') {
-          const name = ev.content_block.name || '';
-          if (/WebSearch/.test(name)) onEvent({ status: '웹에서 찾고 있습니다' });
-          else if (/WebFetch/.test(name)) onEvent({ status: '웹 페이지를 읽고 있습니다' });
-          else if (/Read/.test(name)) onEvent({ status: '화면을 읽고 있습니다' });
-        }
-      } else if (j.type === 'result') {
-        final = j;
-      }
-    };
-
-    child.stdout.on('data', (d) => {
-      buf += d.toString('utf8');
-      let i;
-      while ((i = buf.indexOf('\n')) >= 0) {
-        handleLine(buf.slice(0, i));
-        buf = buf.slice(i + 1);
-      }
-    });
-    child.stderr.on('data', (d) => err.push(d));
-
-    let timedOut = false;
-    const timer = setTimeout(() => { timedOut = true; killTree(child); }, CLAUDE_TIMEOUT_MS);
-
-    child.on('error', (e) => {
-      clearTimeout(timer);
-      resolve({ error: `Claude Code를 실행하지 못했습니다. ${e.message}` });
-    });
-
-    child.on('close', (code) => {
-      clearTimeout(timer);
-      handleLine(buf);
-      if (timedOut) {
-        resolve({ error: '답변이 너무 오래 걸려서 중단했습니다. 다시 시도하세요.' });
-        return;
-      }
-      if (final) {
-        if (final.is_error) resolve({ error: final.result || '오류가 발생했습니다.' });
-        else resolve({ text: final.result || '', sessionId: final.session_id });
-        return;
-      }
-      const stderr = Buffer.concat(err).toString('utf8').trim();
-      const detail = (stderr || tail.join('\n') || `종료 코드 ${code}`).slice(0, 600);
-      log('Claude Code 실패', detail);
-      resolve({ error: `Claude Code 응답을 읽지 못했습니다. 설정에서 실행 경로를 확인하세요.\n${detail}` });
-    });
-
-    child.stdin.on('error', () => {});
-    child.stdin.write(prompt, 'utf8');
-    child.stdin.end();
-  });
+// 고른 AI 도구로 질문을 보낸다 (도구별 실행 방식은 agents.js)
+const sessionAgents = new Map(); // sessionId → 그 대화를 시작한 도구
+function callAgent(agent, prompt, sessionId, onEvent, images = []) {
+  log('AI', agent, config.models[agent] || '기본 모델', sessionId ? '이어서' : '새 대화');
+  return runAgent(agent, {
+    prompt,
+    sessionId,
+    model: config.models[agent] || '',
+    path: config.paths[agent] || AGENTS[agent].exe,
+    webSearch: config.webSearch,
+    images,
+    cwd: CAPTURE_DIR,
+    log,
+  }, onEvent);
 }
 
 function streamTo(sender, reqId) {
@@ -603,8 +548,12 @@ ipcMain.handle('ask', async (e, req) => {
   }
 
   log('질문', preset ? preset.name : question, file, attached.list.length ? `첨부 ${attached.list.length}개` : '');
-  const prompt = buildPrompt(task, file, px, py, scope, attached.list, ocrLines);
-  const raw = await runClaude(prompt, null, streamTo(e.sender, req.reqId));
+  const agent = AGENTS[req.agent] ? req.agent : config.agent;
+  const prompt = buildPrompt(agent, task, file, px, py, scope, attached.list, ocrLines);
+  // Codex는 이미지를 -i로 따로 붙인다 (첨부한 그림 파일도 함께)
+  const images = [file, ...attached.list.filter((a) => /\.(png|jpe?g|gif|webp|bmp)$/i.test(a.file)).map((a) => a.file)];
+  const raw = await callAgent(agent, prompt, null, streamTo(e.sender, req.reqId), images);
+  if (raw.sessionId) sessionAgents.set(raw.sessionId, agent);
   let result = raw;
   if (!raw.error) {
     const src = extractSources(raw.text || '', ocrLines);
@@ -621,7 +570,9 @@ ipcMain.handle('follow-up', async (e, req) => {
   if (!question) return { error: '질문을 입력하세요.' };
   const ocrLines = sessionLines.get(req.sessionId) || [];
   const rule = ocrLines.length ? `\n\n${SOURCE_RULE}\n(줄 번호는 처음에 준 [화면 글자] 목록 기준입니다)` : '';
-  const raw = await runClaude(`${question}${rule}\n\n${answerStyle()}`, req.sessionId, streamTo(e.sender, req.reqId));
+  const agent = sessionAgents.get(req.sessionId) || config.agent;
+  const raw = await callAgent(agent, `${question}${rule}\n\n${answerStyle()}`, req.sessionId, streamTo(e.sender, req.reqId));
+  if (raw.sessionId) sessionAgents.set(raw.sessionId, agent);
   if (raw.error) return raw;
   const src = extractSources(raw.text || '', ocrLines);
   if (raw.sessionId && ocrLines.length) sessionLines.set(raw.sessionId, ocrLines);
@@ -735,7 +686,11 @@ ipcMain.handle('refind-highlights', async (_e, { texts }) => {
   return found;
 });
 
-ipcMain.handle('get-config', () => ({ config, defaults: DEFAULT_CONFIG }));
+ipcMain.handle('get-config', async () => {
+  installedCache = await detectInstalled(config.paths);
+  const agents = Object.fromEntries(Object.entries(AGENTS).map(([id, a]) => [id, { label: a.label, product: a.product, models: a.models, installed: installedCache[id] }]));
+  return { config, defaults: DEFAULT_CONFIG, agents };
+});
 
 ipcMain.handle('save-config', (_e, next) => {
   const presets = (Array.isArray(next.presets) ? next.presets : [])
@@ -757,8 +712,12 @@ ipcMain.handle('save-config', (_e, next) => {
     webSearch: next.webSearch !== false,
     askScope: next.askScope === 'screen' ? 'screen' : 'around',
     configVersion: 2,
-    claudePath: String(next.claudePath || '').trim() || 'claude',
-    model: String(next.model || '').trim(),
+    agent: AGENTS[next.agent] ? next.agent : 'claude',
+    models: Object.fromEntries(Object.keys(AGENTS).map((id) => {
+      const v = String((next.models || {})[id] || '').trim();
+      return [id, /^[\w.\-:\[\]]*$/.test(v) ? v : ''];
+    })),
+    paths: Object.fromEntries(Object.keys(AGENTS).map((id) => [id, String((next.paths || {})[id] || '').trim() || AGENTS[id].exe])),
     aroundSize: {
       width: clamp(Number(next.aroundSize?.width) || 900, 200, 4000),
       height: clamp(Number(next.aroundSize?.height) || 560, 150, 4000),
@@ -786,6 +745,7 @@ if (!app.requestSingleInstanceLock()) {
   app.whenReady().then(() => {
     log('시작', `electron ${process.versions.electron}`);
     config = loadConfig();
+    detectInstalled(config.paths).then((m) => { installedCache = m; log('AI 도구 설치 여부', m); });
     fs.mkdirSync(CAPTURE_DIR, { recursive: true });
     cleanupOldCaptures();
     createOverlay();

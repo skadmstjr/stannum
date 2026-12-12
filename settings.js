@@ -31,8 +31,12 @@ function fill(c) {
   $('highlight').checked = c.highlight !== false;
   $('webSearch').checked = c.webSearch !== false;
   $('askScope').value = c.askScope === 'screen' ? 'screen' : 'around';
-  $('claudePath').value = c.claudePath;
-  $('model').value = c.model;
+  agentState = {
+    agent: c.agent || 'claude',
+    models: { ...(c.models || {}) },
+    paths: { ...(c.paths || {}) },
+  };
+  renderAgents();
   $('aw').value = c.aroundSize.width;
   $('ah').value = c.aroundSize.height;
   list.innerHTML = '';
@@ -47,8 +51,9 @@ function collect() {
     highlight: $('highlight').checked,
     webSearch: $('webSearch').checked,
     askScope: $('askScope').value,
-    claudePath: $('claudePath').value,
-    model: $('model').value,
+    agent: agentState.agent,
+    models: (saveAgentFields(), agentState.models),
+    paths: agentState.paths,
     aroundSize: { width: Number($('aw').value), height: Number($('ah').value) },
     presets: [...list.children].map((row) => ({
       id: row.dataset.id,
@@ -119,7 +124,66 @@ $('save').addEventListener('click', async () => {
   }
 });
 
-api.getConfig().then(({ config, defaults: d }) => {
+// ---------- AI 고르기 ----------
+let agentMeta = {};
+let agentState = { agent: 'claude', models: {}, paths: {} };
+
+function saveAgentFields() {
+  const id = agentState.agent;
+  const sel = $('modelSel').value;
+  agentState.models[id] = sel === '__custom' ? $('modelCustom').value.trim() : sel;
+  agentState.paths[id] = $('agentPath').value.trim();
+}
+
+function renderAgents() {
+  const box = $('agents');
+  box.innerHTML = '';
+  for (const [id, a] of Object.entries(agentMeta)) {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = `agent${id === agentState.agent ? ' sel' : ''}`;
+    b.innerHTML = '<span class="nm"></span><span class="st"></span>';
+    b.querySelector('.nm').textContent = a.label;
+    b.querySelector('.st').textContent = a.installed ? a.product : `${a.product} 설치 안 됨`;
+    b.addEventListener('click', () => {
+      saveAgentFields();
+      agentState.agent = id;
+      renderAgents();
+    });
+    box.append(b);
+  }
+  const a = agentMeta[agentState.agent];
+  if (!a) return;
+  $('agentHelp').textContent = a.installed
+    ? '질문을 받을 AI를 고르세요. 입력 바에서 질문마다 바꿀 수도 있습니다.'
+    : `${a.product}가 설치되어 있지 않습니다. README의 설치 방법을 확인하세요.`;
+  // 모델 목록: 도구마다 다르다. 목록에 없는 모델은 '기타'로 직접 입력
+  const sel = $('modelSel');
+  sel.innerHTML = '';
+  for (const [v, label] of a.models) {
+    const o = document.createElement('option');
+    o.value = v; o.textContent = label;
+    sel.append(o);
+  }
+  const other = document.createElement('option');
+  other.value = '__custom'; other.textContent = '기타 (직접 입력)';
+  sel.append(other);
+  const cur = agentState.models[agentState.agent] || '';
+  const known = a.models.some(([v]) => v === cur);
+  sel.value = known ? cur : '__custom';
+  $('modelCustom').value = known ? '' : cur;
+  $('modelCustom').hidden = known;
+  $('agentPath').value = agentState.paths[agentState.agent] || '';
+}
+
+$('modelSel').addEventListener('change', () => {
+  const custom = $('modelSel').value === '__custom';
+  $('modelCustom').hidden = !custom;
+  if (custom) $('modelCustom').focus();
+});
+
+api.getConfig().then(({ config, defaults: d, agents }) => {
   defaults = d;
+  agentMeta = agents || {};
   fill(config);
 });

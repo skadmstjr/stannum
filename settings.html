@@ -20,6 +20,24 @@
       <input id="hotkey" type="text" readonly>
       <span class="help">입력칸을 누른 뒤 원하는 키 조합을 누르세요.</span>
     </label>
+    <div class="field">
+      <span class="label">AI</span>
+      <div class="agents" id="agents"></div>
+      <span class="help" id="agentHelp">질문을 받을 AI를 고르세요. 입력 바에서 질문마다 바꿀 수도 있습니다.</span>
+    </div>
+    <div class="field">
+      <span class="label">모델</span>
+      <div class="model-row">
+        <select id="modelSel"></select>
+        <input id="modelCustom" type="text" spellcheck="false" placeholder="모델 이름" hidden>
+      </div>
+      <span class="help">고른 AI가 쓸 모델입니다. 빠른 모델일수록 답이 빨리 오고, 깊은 모델일수록 꼼꼼합니다.</span>
+    </div>
+    <details class="field more">
+      <summary>실행 경로</summary>
+      <input id="agentPath" type="text" spellcheck="false">
+      <span class="help">고른 AI 도구의 실행 파일입니다. 보통은 그대로 두면 됩니다.</span>
+    </details>
     <label class="field">
       <span class="label">글꼴</span>
       <select id="font">
@@ -48,16 +66,6 @@
     <label class="field check">
       <input id="autoSpeak" type="checkbox">
       <span>답변이 끝나면 소리 내어 읽기</span>
-    </label>
-    <label class="field">
-      <span class="label">Claude Code 실행 경로</span>
-      <input id="claudePath" type="text" spellcheck="false">
-      <span class="help">보통은 claude 그대로 두면 됩니다.</span>
-    </label>
-    <label class="field">
-      <span class="label">모델</span>
-      <input id="model" type="text" spellcheck="false" placeholder="기본값">
-      <span class="help">비워 두면 Claude Code 기본 모델을 씁니다. haiku를 넣으면 답이 더 빨리 옵니다.</span>
     </label>
     <div class="field">
       <span class="label">주변 캡처 크기</span>

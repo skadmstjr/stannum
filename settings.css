@@ -60,6 +60,31 @@ input:focus, select:focus, textarea:focus { border-color: var(--point); }
 textarea { width: 100%; resize: vertical; line-height: 1.5; }
 
 .size { display: flex; align-items: center; gap: 8px; }
+
+/* AI 고르기: 설치된 도구만 누를 수 있다 */
+.agents { display: flex; gap: 8px; }
+.agent {
+  flex: 1;
+  display: grid;
+  gap: 3px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: #fff;
+  text-align: left;
+  font: 14px var(--font);
+  cursor: pointer;
+}
+.agent .nm { font-weight: 700; }
+.agent .st { font-size: 11.5px; color: var(--sub); }
+.agent.sel { border-color: var(--point); box-shadow: 0 0 0 1px var(--point); }
+.agent.sel .nm { color: var(--point); }
+.agent:disabled { opacity: 0.45; cursor: default; }
+.model-row { display: flex; gap: 8px; }
+.model-row select { flex: 1; }
+.model-row input { flex: 1; }
+details.more summary { font-weight: 600; font-size: 13px; cursor: pointer; color: var(--sub); }
+details.more[open] { display: grid; gap: 6px; }
 .size input { width: 110px; }
 
 .preset {
