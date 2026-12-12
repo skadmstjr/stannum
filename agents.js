@@ -178,7 +178,9 @@ function makeParser(agent, onEvent) {
 
   // gemini(agy): step_update의 text_delta가 답, 마지막에 result 한 번
   let lastStep = '';
-  st.handle = (j) => {
+  st.handle = (line) => {
+    // 실제 내용은 이벤트 이름과 같은 키 아래에 들어 있다 ({"event":"result","result":{...}})
+    const j = { ...(line[line.event] && typeof line[line.event] === 'object' ? line[line.event] : {}), ...line };
     if (j.conversation_id) st.sessionId = j.conversation_id;
     if (j.event === 'step_update') {
       if (j.step_type === 'agent_response' && typeof j.text_delta === 'string' && j.text_delta) {
@@ -225,8 +227,11 @@ function runAgent(agent, { prompt, sessionId, model, path: exePath, webSearch, i
     let buf = '';
     const err = [];
     const tail = [];
+    const recent = []; // 답이 비었을 때 원인을 찾으려고 마지막 출력 몇 줄을 남겨 둔다
     const handleLine = (line) => {
       if (!line.trim()) return;
+      recent.push(line.slice(0, 400));
+      if (recent.length > 30) recent.shift();
       let j;
       try { j = JSON.parse(line); } catch { tail.push(line); return; }
       try { st.handle(j); } catch (e) { log && log('출력 해석 오류', agent, e); }
@@ -255,6 +260,10 @@ function runAgent(agent, { prompt, sessionId, model, path: exePath, webSearch, i
       handleLine(buf);
       if (timedOut) { resolve({ error: '답변이 너무 오래 걸려서 중단했습니다. 다시 시도하세요.' }); return; }
       if (st.error && !st.text) { resolve({ error: String(st.error) }); return; }
+      if (!st.text && log) {
+        const stderrText = Buffer.concat(err).toString('utf8').replace(/\x1b\[[0-9;]*m/g, '').trim();
+        log(`${meta.product} 빈 답변`, `종료 코드 ${code}`, stderrText.slice(0, 800), recent.join('\n'));
+      }
       if (st.text || st.done) { resolve({ text: st.text, sessionId: st.sessionId }); return; }
       const stderr = Buffer.concat(err).toString('utf8').replace(/\x1b\[[0-9;]*m/g, '').trim();
       const detail = (stderr || tail.join('\n') || `종료 코드 ${code}`).slice(0, 600);
