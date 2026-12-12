@@ -54,8 +54,28 @@ function killTree(child) {
   else child.kill('SIGKILL');
 }
 
+// 윈도우는 켜 둔 프로그램의 PATH를 새로 고쳐 주지 않는다. 도구를 방금 설치했어도 찾을 수 있게
+// 레지스트리에 저장된 최신 PATH를 다시 읽어 온다
+function refreshPath() {
+  if (process.platform !== 'win32') return Promise.resolve();
+  const ps = "[Environment]::GetEnvironmentVariable('Path','Machine')+';'+[Environment]::GetEnvironmentVariable('Path','User')";
+  return new Promise((resolve) => {
+    exec(`powershell -NoProfile -Command "${ps}"`, { windowsHide: true, timeout: 8000 }, (err, out) => {
+      const fresh = String(out || '').trim();
+      if (!err && fresh) {
+        const key = Object.keys(process.env).find((k) => k.toLowerCase() === 'path') || 'Path';
+        const seen = new Set();
+        process.env[key] = [...fresh.split(';'), ...String(process.env[key] || '').split(';')]
+          .filter((d) => d && !seen.has(d.toLowerCase()) && seen.add(d.toLowerCase())).join(';');
+      }
+      resolve();
+    });
+  });
+}
+
 // 설치 여부: PATH에서 실행 파일을 찾는다
-function detectInstalled(paths) {
+async function detectInstalled(paths) {
+  await refreshPath();
   const check = (id) => new Promise((resolve) => {
     const p = (paths && paths[id]) || AGENTS[id].exe;
     if (/[\\/]/.test(p)) { resolve(require('fs').existsSync(p)); return; }
