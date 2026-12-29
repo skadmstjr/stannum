@@ -1,5 +1,5 @@
-# v로 시작하는 태그(예: v1.0.0)를 올리면 윈도우 설치 파일을 만들어 Releases에 올린다.
-# 설치된 앱은 이 Releases를 보고 스스로 업데이트한다.
+# Builds the Windows installer and publishes it to Releases when a v* tag is pushed (e.g. v1.1.0),
+# or when run by hand from the Actions tab. Installed apps update themselves from these Releases.
 name: Release
 
 on:

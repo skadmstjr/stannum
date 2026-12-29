@@ -1,5 +1,5 @@
-// Stannum — 메인 프로세스
-// 단축키 → 화면 캡처 → 오버레이에서 지점 선택 → (글자 인식) → AI 호출(CLI 또는 API 키) → 주석·형광펜 표시
+// Stannum — main process
+// Hotkey → screen capture → pick a point on the overlay → (text recognition) → ask the AI (CLI or API key) → show notes and highlights
 
 const {
   app, BrowserWindow, globalShortcut, screen, desktopCapturer,
@@ -11,8 +11,10 @@ const os = require('os');
 const { spawn, exec } = require('child_process');
 const { AGENTS, runAgent, detectInstalled, imageHint, attachHint, resolveExe, installAgent, openLogin, checkAgent } = require('./agents');
 const { API_MODELS, KEY_PAGES, runApi, testKey } = require('./apiAgents');
+const I18N = require('./i18n');
+const { t } = I18N;
 
-// 설치판에서는 앱 파일이 읽기 전용 묶음(app.asar)에 들어간다. 바깥에서 실행해야 하는 파일은 풀어 둔 자리를 쓴다
+// In the installed app, files live in a read-only archive (app.asar). Files run by outside programs use the unpacked copy
 const unpacked = (p) => p.replace(`app.asar${path.sep}`, `app.asar.unpacked${path.sep}`);
 
 const DEFAULT_CONFIG = {
@@ -26,33 +28,27 @@ const DEFAULT_CONFIG = {
   setupDone: false,
   launchAtLogin: true,
   agent: 'claude',
-  connect: { claude: 'cli', codex: 'cli', gemini: 'cli' }, // cli: 설치한 도구(구독) · api: API 키
+  connect: { claude: 'cli', codex: 'cli', gemini: 'cli' }, // cli: installed tool (subscription) · api: API key
   models: { claude: '', codex: '', gemini: '' },
   apiModels: { claude: '', codex: '', gemini: '' },
-  keys: {}, // 윈도우 암호화(DPAPI)로 잠근 API 키. 화면 쪽으로는 절대 보내지 않는다
+  keys: {}, // API keys locked with Windows encryption (DPAPI). Never sent to the windows
   paths: { claude: 'claude', codex: 'codex', gemini: 'agy' },
   aroundSize: { width: 900, height: 560 },
-  presets: [
-    { id: 'p1', name: '설명', symbol: 'Explain', icon: 'explain', scope: 'around', prompt: '가리킨 부분이 무엇인지, 무슨 뜻인지 쉽게 설명해 주세요.' },
-    { id: 'p2', name: '번역', symbol: 'Translate', icon: 'translate', scope: 'around', prompt: '가리킨 부분의 글을 자연스러운 한국어로 번역해 주세요. 이미 한국어라면 영어로 번역해 주세요.' },
-    { id: 'p3', name: '요약', symbol: 'Summary', icon: 'summary', scope: 'screen', prompt: '화면 전체 내용을 세 줄로 요약해 주세요.' },
-    { id: 'p4', name: '풀이', symbol: 'Solve', icon: 'solve', scope: 'around', prompt: '가리킨 문제의 답과 풀이 과정을 단계별로 알려 주세요.' },
-    { id: 'p5', name: '검토', symbol: 'Review', icon: 'review', scope: 'around', prompt: '가리킨 글이나 코드에서 틀린 점이나 고칠 점을 찾아 주세요. 고친 버전을 새로 쓰지 말고 문제만 짚어 주세요.' },
-    { id: 'p6', name: '핵심', symbol: 'Highlight', icon: 'highlight', scope: 'screen', prompt: '화면에서 가장 중요한 문장을 3~5개 골라 형광펜으로 표시해 주세요. 고른 문장마다 왜 중요한지 한 줄로 짧게 덧붙여 주세요.' },
-  ],
+  language: 'en', // en | ko. A new install follows the Windows language
+  presets: I18N.defaultPresets('en'),
 };
 
 const CAPTURE_DIR = path.join(os.tmpdir(), 'stannum');
-// 기록 파일은 설정과 같은 폴더(%APPDATA%\\Stannum)에 둔다. 설치판의 앱 폴더는 쓸 수 없다
+// The log lives next to the settings (%APPDATA%\\Stannum); the installed app folder is not writable
 const LOG_FILE = path.join(app.isPackaged ? app.getPath('userData') : __dirname, 'stannum-log.txt');
 
-// 문제가 생겼을 때 원인을 볼 수 있도록 앱 폴더에 기록을 남긴다
+// Keep a log so problems can be traced
 function log(...parts) {
   const line = parts.map((p) => (p instanceof Error ? p.stack : typeof p === 'string' ? p : JSON.stringify(p))).join(' ');
-  try { fs.mkdirSync(path.dirname(LOG_FILE), { recursive: true }); fs.appendFileSync(LOG_FILE, `[${new Date().toLocaleString('ko-KR')}] ${line}\n`, 'utf8'); } catch { /* 무시 */ }
+  try { fs.mkdirSync(path.dirname(LOG_FILE), { recursive: true }); fs.appendFileSync(LOG_FILE, `[${new Date().toLocaleString()}] ${line}\n`, 'utf8'); } catch { /* ignore */ }
 }
-process.on('uncaughtException', (e) => log('오류', e));
-process.on('unhandledRejection', (e) => log('오류(비동기)', e));
+process.on('uncaughtException', (e) => log('Error', e));
+process.on('unhandledRejection', (e) => log('Error (async)', e));
 const CLAUDE_TIMEOUT_MS = 180000;
 
 let config;
@@ -62,66 +58,87 @@ let tray = null;
 let overlayDisplayId = null;
 let overlayDisplay = null;
 let keyHelper = null;
-let installedCache = null; // 어떤 AI 도구가 설치돼 있는지 (시작할 때와 설정을 열 때 확인)
+let installedCache = null; // Which AI tools are installed (checked at start and when settings open)
 let lastCapture = null; // { image, display }
 let busyCapturing = false;
 
-// ---------- 설정 ----------
+// ---------- Settings ----------
 function configPath() {
   return path.join(app.getPath('userData'), 'config.json');
 }
 
 function loadConfig() {
-  // 예전 이름(주석)으로 쓰던 설정이 있으면 그대로 가져온다
+  // Bring over settings saved under the old app name (주석)
   const legacy = path.join(app.getPath('appData'), '주석', 'config.json');
   try {
     if (!fs.existsSync(configPath()) && fs.existsSync(legacy)) {
       fs.mkdirSync(path.dirname(configPath()), { recursive: true });
       fs.copyFileSync(legacy, configPath());
     }
-  } catch { /* 무시 */ }
+  } catch { /* ignore */ }
   try {
     const raw = JSON.parse(fs.readFileSync(configPath(), 'utf8'));
     const c = { ...structuredClone(DEFAULT_CONFIG), ...raw };
-    // 영어 이름이 없거나 예전 두 글자 기호(Ex, Tr…)인 기본 기능은 영어 단어로 채워 준다
+    // Anyone using Stannum before the language setting existed was using Korean
+    if (!I18N.LANGS.includes(raw.language)) c.language = 'ko';
+    // Default actions with no menu label, or the old two-letter symbols (Ex, Tr…), get the English word
     const OLD = ['Ex', 'Tr', 'Su', 'So', 'Rv'];
     for (const p of c.presets || []) {
       const d = DEFAULT_CONFIG.presets.find((x) => x.id === p.id);
       if (d && (!p.symbol || OLD.includes(p.symbol))) p.symbol = d.symbol;
       if (d && !p.icon) p.icon = d.icon;
     }
-    // 예전 설정(Claude 하나만 쓰던 때)의 모델·실행 경로를 새 형식으로 옮긴다
+    // Move the model and path from older settings (Claude only) to the new format
     c.models = { ...DEFAULT_CONFIG.models, ...(raw.models || {}) };
     c.paths = { ...DEFAULT_CONFIG.paths, ...(raw.paths || {}) };
     c.connect = { ...DEFAULT_CONFIG.connect, ...(raw.connect || {}) };
     c.apiModels = { ...DEFAULT_CONFIG.apiModels, ...(raw.apiModels || {}) };
     c.keys = { ...(raw.keys || {}) };
-    // 시작 도우미가 생기기 전부터 쓰던 사람은 이미 설정을 마친 것으로 본다
+    // Anyone using Stannum before the setup guide existed is already set up
     if (raw.setupDone === undefined) c.setupDone = true;
     if (!raw.models && raw.model) c.models.claude = raw.model;
     if (!raw.paths && raw.claudePath) c.paths.claude = raw.claudePath;
     if (!AGENTS[c.agent]) c.agent = 'claude';
-    // Gemini CLI → Antigravity CLI로 바뀌면서 실행 파일과 모델 이름이 달라졌다
+    // Gemini CLI became Antigravity CLI, with a new program name and model names
     if (c.paths.gemini === 'gemini') c.paths.gemini = 'agy';
     if (['flash-lite', 'flash', 'pro'].includes(c.models.gemini)) c.models.gemini = '';
-    // 직접 적던 모델 이름(예: Sonnet)이 목록의 이름과 대소문자만 다르면 목록 값으로 맞춘다
+    // If a typed model name (e.g. Sonnet) differs from a list value only in case, use the list value
     for (const id of Object.keys(AGENTS)) {
       const hit = AGENTS[id].models.find(([v]) => v && v.toLowerCase() === String(c.models[id] || '').toLowerCase());
       if (hit) c.models[id] = hit[0];
     }
     delete c.model; delete c.claudePath;
-    // 형광펜 기능이 생기기 전 설정에는 '핵심' 기능을 하나 붙여 준다
+    // Settings from before highlighting existed get the Highlight action
     if (!raw.configVersion || raw.configVersion < 2) {
-      if (!c.presets.some((p) => p.id === 'p6')) c.presets.push(structuredClone(DEFAULT_CONFIG.presets.find((p) => p.id === 'p6')));
+      if (!c.presets.some((p) => p.id === 'p6')) c.presets.push(I18N.defaultPresets(c.language).find((p) => p.id === 'p6'));
     }
     if (!raw.configVersion || raw.configVersion < 3) {
       c.configVersion = 3;
-      try { saveConfig(c); } catch { /* 무시 */ }
+      try { saveConfig(c); } catch { /* ignore */ }
     }
     return c;
   } catch {
-    return structuredClone(DEFAULT_CONFIG);
+    // First install: start in Korean if Windows is in Korean
+    const lang = String(app.getLocale() || '').toLowerCase().startsWith('ko') ? 'ko' : 'en';
+    return { ...structuredClone(DEFAULT_CONFIG), language: lang, presets: I18N.defaultPresets(lang) };
   }
+}
+
+// When the language changes and the quick actions were never edited, switch them to the new language's defaults
+function samePresets(a, b) {
+  const pick = (p) => [p.id, p.name, p.symbol, p.icon, p.scope, p.prompt].join('\u0001');
+  return a.length === b.length && a.every((p, i) => pick(p) === pick(b[i]));
+}
+function switchLanguage(c, lang) {
+  if (!I18N.LANGS.includes(lang) || c.language === lang) return c;
+  const untouched = samePresets(c.presets || [], I18N.defaultPresets(c.language));
+  return { ...c, language: lang, presets: untouched ? I18N.defaultPresets(lang) : c.presets };
+}
+function applyLanguage() {
+  I18N.setLang(config.language);
+  if (tray) buildTrayMenu();
+  if (settingsWin && !settingsWin.isDestroyed()) settingsWin.setTitle(t('app.settingsTitle'));
+  if (setupWin && !setupWin.isDestroyed()) setupWin.setTitle(t('app.setupTitle'));
 }
 
 function saveConfig(c) {
@@ -129,18 +146,18 @@ function saveConfig(c) {
   fs.writeFileSync(configPath(), JSON.stringify(c, null, 2), 'utf8');
 }
 
-// ---------- API 키 ----------
+// ---------- API keys ----------
 function getKey(id) {
   const v = config.keys && config.keys[id];
   if (!v) return '';
   try { return safeStorage.decryptString(Buffer.from(v, 'base64')); } catch { return ''; }
 }
 function setKey(id, key) {
-  if (!safeStorage.isEncryptionAvailable()) throw new Error('이 컴퓨터에서는 키를 안전하게 저장할 수 없습니다.');
+  if (!safeStorage.isEncryptionAvailable()) throw new Error(t('err.keyStorage'));
   config.keys = { ...(config.keys || {}), [id]: safeStorage.encryptString(key).toString('base64') };
 }
 
-// AI마다 지금 쓸 수 있는지: 고른 연결 방식에 맞게 도구가 깔렸거나 키가 있어야 한다
+// Whether each AI is usable now: its tool is installed or its key is saved, depending on the connection
 function agentStatus() {
   return Object.fromEntries(Object.keys(AGENTS).map((id) => {
     const installed = installedCache ? installedCache[id] === true : false;
@@ -154,15 +171,15 @@ function registerHotkey(accel) {
   globalShortcut.unregisterAll();
   try {
     const ok = globalShortcut.register(accel, startAsk);
-    log('단축키 등록', accel, ok ? '성공' : '실패');
+    log('Register hotkey', accel, ok ? 'ok' : 'failed');
     return ok;
   } catch (e) {
-    log('단축키 등록 오류', accel, e);
+    log('Hotkey registration error', accel, e);
     return false;
   }
 }
 
-// ---------- 창 ----------
+// ---------- Windows ----------
 function createOverlay() {
   overlay = new BrowserWindow({
     show: false,
@@ -188,11 +205,11 @@ function createOverlay() {
   overlay.loadFile('overlay.html');
   overlay.webContents.on('console-message', (...args) => {
     const msg = typeof args[0] === 'object' && args[0].message ? args[0].message : args[2];
-    log('오버레이', msg);
+    log('Overlay', msg);
   });
-  overlay.webContents.on('render-process-gone', (_e, d) => log('오버레이 종료', d));
+  overlay.webContents.on('render-process-gone', (_e, d) => log('Overlay process gone', d));
 
-  // 화면 파일을 고치면 앱을 껐다 켜지 않아도 바로 반영되게 한다
+  // During development, reload the overlay when its files change
   let reloadTimer;
   if (app.isPackaged) return;
   try {
@@ -200,11 +217,11 @@ function createOverlay() {
       if (!name || !/^overlay\.(css|js|html)$/.test(name)) return;
       clearTimeout(reloadTimer);
       reloadTimer = setTimeout(() => {
-        log('화면 다시 불러옴', name);
+        log('Reloaded overlay', name);
         overlay.webContents.reloadIgnoringCache();
       }, 300);
     });
-  } catch (e) { log('파일 감시 실패', e); }
+  } catch (e) { log('File watch failed', e); }
 }
 
 function openSettings() {
@@ -216,7 +233,7 @@ function openSettings() {
   settingsWin = new BrowserWindow({
     width: 720,
     height: 760,
-    title: 'Stannum 설정',
+    title: t('app.settingsTitle'),
     autoHideMenuBar: true,
     icon: path.join(__dirname, 'icon.png'),
     webPreferences: {
@@ -231,16 +248,19 @@ function openSettings() {
 function createTray() {
   tray = new Tray(nativeImage.createFromPath(path.join(__dirname, 'icon.png')));
   tray.setToolTip(`Stannum · ${config.hotkey}`);
-  tray.setContextMenu(Menu.buildFromTemplate([
-    { label: '설정 열기', click: openSettings },
-    { label: '주석 모두 지우기', click: () => overlay && overlay.webContents.send('clear') },
-    { type: 'separator' },
-    { label: '종료', click: () => app.quit() },
-  ]));
+  buildTrayMenu();
   tray.on('click', openSettings);
 }
+function buildTrayMenu() {
+  tray.setContextMenu(Menu.buildFromTemplate([
+    { label: t('tray.settings'), click: openSettings },
+    { label: t('tray.clear'), click: () => overlay && overlay.webContents.send('clear') },
+    { type: 'separator' },
+    { label: t('tray.quit'), click: () => app.quit() },
+  ]));
+}
 
-// ---------- 캡처 ----------
+// ---------- Capture ----------
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 
@@ -252,33 +272,33 @@ async function captureDisplay(display) {
   };
   const sources = await desktopCapturer.getSources({ types: ['screen'], thumbnailSize: size });
   const src = sources.find((s) => s.display_id === String(display.id)) || sources[0];
-  if (!src || src.thumbnail.isEmpty()) throw new Error('화면을 캡처하지 못했습니다.');
+  if (!src || src.thumbnail.isEmpty()) throw new Error(t('err.captureFailed'));
   return src.thumbnail;
 }
 
 async function startAsk() {
   if (busyCapturing) return;
   busyCapturing = true;
-  log('단축키 눌림');
+  log('Hotkey pressed');
   try {
     const point = screen.getCursorScreenPoint();
     const display = screen.getDisplayNearestPoint(point);
 
-    // 이미 떠 있는 주석이 캡처에 찍히지 않도록 잠깐 숨긴다
+    // Hide existing notes for a moment so they are not in the capture
     if (overlay.isVisible()) {
       overlay.hide();
       await wait(150);
     }
 
     const image = await captureDisplay(display);
-    log('캡처', image.getSize());
+    log('Captured', image.getSize());
     lastCapture = { image, display };
 
     if (overlayDisplayId !== display.id) {
       overlay.webContents.send('clear');
       overlayDisplayId = display.id;
     }
-    // 지점을 고르는 동안만 모니터 전체를 덮는다 (평소엔 주석 영역만 덮는다)
+    // Cover the whole monitor only while picking a point (otherwise only the notes' area)
     pickActive = true;
     overlayDisplay = display;
     overlay.setBounds(display.bounds);
@@ -292,6 +312,7 @@ async function startAsk() {
       autoSpeak: config.autoSpeak,
       highlight: config.highlight !== false,
       askScope: config.askScope,
+      language: config.language,
       agent: config.agent,
       agents: (() => {
         const st = agentStatus();
@@ -301,7 +322,7 @@ async function startAsk() {
       cursor: { x: point.x - display.bounds.x, y: point.y - display.bounds.y },
     });
   } catch (e) {
-    log('캡처 오류', e);
+    log('Capture error', e);
     if (overlay) {
       overlay.show();
       overlay.webContents.send('toast', e.message || String(e));
@@ -319,59 +340,55 @@ function cleanupOldCaptures() {
       const p = path.join(CAPTURE_DIR, f);
       if (fs.statSync(p).mtimeMs < dayAgo) fs.unlinkSync(p);
     }
-  } catch { /* 폴더가 없으면 무시 */ }
+  } catch { /* ignore a missing folder */ }
 }
 
 // ---------- Claude Code ----------
-const ANSWER_STYLE_BASE = [
-  '[답변 방식]',
-  '- 답은 화면 위 작은 말풍선에 표시됩니다. 핵심만 짧게 쓰고, 필요하면 짧은 목록을 쓰세요.',
-  '- 이미지를 열었다는 말이나 작업 과정 설명은 쓰지 마세요.',
-  '- 사용자가 다른 언어를 요청하지 않으면 한국어로 답하세요.',
-];
-const SEARCH_RULE = [
-  '- 화면만으로 답하기 어렵거나 최신 정보·사실 확인이 필요하면 웹 검색(WebSearch, WebFetch)을 써도 됩니다.',
-  '- 웹에서 찾은 내용을 썼다면 답 끝에 "출처: 사이트 이름" 형식으로 짧게 적으세요.',
-];
-// 설정(웹 검색 허용 여부)에 따라 답변 방식 안내를 만든다
-const answerStyle = () => [...ANSWER_STYLE_BASE, ...(config.webSearch ? SEARCH_RULE : [])].join('\n');
+// How to answer (depends on the language and whether web search is allowed)
+const answerStyle = () => [
+  t('prompt.styleHeader'),
+  t('prompt.styleBubble'),
+  t('prompt.styleNoProcess'),
+  t('prompt.styleLanguage'),
+  ...(config.webSearch ? [t('prompt.search'), t('prompt.searchCite')] : []),
+].join('\n');
 
-// 형광펜용 지시: 답의 근거가 된 화면 글자 줄 번호를 정해진 형식으로 끝에 적게 한다
-const SOURCE_RULE = [
-  '[근거 표시]',
-  '- 답이 위 [화면 글자] 목록의 내용에 근거했다면, 답의 맨 마지막 줄에 근거가 된 줄 번호를 <<근거: 3, 7>> 형식으로 적으세요.',
-  '- 형광펜을 칠해 달라는 요청이면 칠할 줄 번호를 같은 형식으로 적으세요.',
-  '- 근거는 꼭 필요한 줄만 고르고(보통 1~5줄), 화면 글자가 근거가 아니면 이 줄을 쓰지 마세요.',
-  '- 답 본문에는 줄 번호를 언급하지 마세요.',
+// For highlighting: have the AI end its answer with the numbers of the screen-text lines it relied on
+const sourceRule = () => [
+  t('prompt.sourceHeader'),
+  t('prompt.source1'),
+  t('prompt.source2'),
+  t('prompt.source3'),
+  t('prompt.source4'),
 ].join('\n');
 
 function buildPrompt(agent, task, file, px, py, scope, attachments = [], ocrLines = [], mode = 'cli') {
-  const target = scope === 'screen'
-    ? '화면 전체가 질문의 대상입니다. 가리킨 지점은 참고만 하세요.'
-    : '가리킨 지점 바로 주변의 내용이 질문의 대상입니다.';
+  const target = scope === 'screen' ? t('prompt.scopeScreen') : t('prompt.scopeAround');
   const lines = [
     task,
     '',
-    '[화면 정보]',
-    mode === 'api' ? '- 캡처 이미지: 이 메시지에 첨부된 첫 번째 이미지' : imageHint(agent, file),
-    `- 사용자가 가리킨 지점: 이미지 기준 가로 ${px}px, 세로 ${py}px`,
+    t('prompt.screenHeader'),
+    mode === 'api' ? t('prompt.imageApi') : imageHint(agent, file),
+    t('prompt.point', { x: px, y: py }),
     `- ${target}`,
   ];
   if (attachments.length) {
-    lines.push('', '[첨부 파일] 사용자가 함께 보낸 파일입니다. 열어서 질문에 참고하세요.');
-    for (const a of attachments) lines.push(mode === 'api' ? `- ${a.name} (이 메시지에 함께 첨부)` : `- ${attachHint(agent, a.file)} (원래 이름: ${a.name})`);
+    lines.push('', t('prompt.attachHeader'));
+    for (const a of attachments) {
+      lines.push(mode === 'api' ? t('prompt.attachApi', { name: a.name }) : t('prompt.attachCli', { path: attachHint(agent, a.file), name: a.name }));
+    }
   }
   if (ocrLines.length) {
-    lines.push('', '[화면 글자] 캡처 이미지에서 읽어 낸 글자를 줄 단위로 번호를 붙인 것입니다. 글자 인식이라 조금 틀릴 수 있으니 이미지와 함께 보세요.');
+    lines.push('', t('prompt.ocrHeader'));
     for (const l of ocrLines) lines.push(`${l.id}: ${l.text}`);
-    lines.push('', SOURCE_RULE);
+    lines.push('', sourceRule());
   }
   lines.push('', answerStyle());
   return lines.join('\n');
 }
 
-// ---------- 글자 인식(OCR) ----------
-// 윈도우에 기본으로 들어 있는 OCR을 PowerShell로 부른다. 실패하면 형광펜만 빠지고 답은 그대로 나간다
+// ---------- Text recognition (OCR) ----------
+// Calls the OCR built into Windows through PowerShell. If it fails, only highlighting is skipped
 const OCR_MAX_SIDE = 2400;
 const OCR_MAX_LINES = 150;
 
@@ -382,25 +399,25 @@ function runOcr(pngPath) {
     const child = spawn('powershell', ['-NoProfile', '-NoLogo', '-ExecutionPolicy', 'Bypass', '-File', script, '-Path', pngPath], { windowsHide: true });
     const out = [];
     child.stdout.on('data', (d) => out.push(d));
-    child.on('error', (e) => { log('OCR 실행 실패', e); resolve(null); });
+    child.on('error', (e) => { log('OCR could not start', e); resolve(null); });
     const timer = setTimeout(() => { killTree(child); }, 20000);
     child.on('close', () => {
       clearTimeout(timer);
       try {
         const j = JSON.parse(Buffer.concat(out).toString('utf8').trim().replace(/^\uFEFF/, ''));
-        if (!j.ok) { log('OCR 실패', j.error); resolve(null); return; }
+        if (!j.ok) { log('OCR failed', j.error); resolve(null); return; }
         const lines = Array.isArray(j.lines) ? j.lines : (j.lines ? [j.lines] : []);
         resolve({ width: j.width, height: j.height, lines });
       } catch (e) {
-        log('OCR 결과를 읽지 못함', e);
+        log('Could not read OCR output', e);
         resolve(null);
       }
     });
   });
 }
 
-// 이미지(실제 픽셀)를 OCR해서 각 줄의 위치를 모니터 기준 논리 좌표로 바꿔 돌려준다
-// origin: 이미지 왼쪽 위가 모니터의 어느 실제 픽셀인지, k: 논리 좌표 → 실제 픽셀 배율
+// Run OCR on an image (physical pixels) and return each line's position in the monitor's logical coordinates
+// origin: the physical pixel of the image's top-left corner; k: logical → physical scale
 async function ocrImage(img, origin, k) {
   const { width, height } = img.getSize();
   const f = Math.min(1, OCR_MAX_SIDE / Math.max(width, height));
@@ -410,7 +427,7 @@ async function ocrImage(img, origin, k) {
   const started = Date.now();
   const r = await runOcr(file);
   if (!r) return [];
-  log('OCR', `${r.lines.length}줄`, `${Date.now() - started}ms`);
+  log('OCR', `${r.lines.length} lines`, `${Date.now() - started}ms`);
   return r.lines
     .filter((l) => l && String(l.t || '').trim())
     .slice(0, OCR_MAX_LINES)
@@ -426,9 +443,9 @@ async function ocrImage(img, origin, k) {
     }));
 }
 
-// 답 끝의 <<근거: 1, 2>>를 떼어 내고, 그 번호의 줄 위치를 돌려준다
+// Strip the trailing <<source: 1, 2>> (or <<근거: …>>) tag and return those lines' positions
 function extractSources(text, ocrLines) {
-  const re = /<<\s*근거\s*:\s*([\d,\s]+)>>/g;
+  const re = /<<\s*(?:근거|sources?)\s*:\s*([\d,\s]+)>>/gi;
   const ids = new Set();
   let m;
   while ((m = re.exec(text))) for (const n of m[1].split(/[,\s]+/)) if (n) ids.add(Number(n));
@@ -439,10 +456,10 @@ function extractSources(text, ocrLines) {
   return { text: clean, highlights };
 }
 
-// 질문한 대화(session)마다 그때 읽은 화면 글자를 기억해서, 이어서 질문할 때도 형광펜을 칠할 수 있게 한다
+// Remember each conversation's screen text so follow-up answers can highlight too
 const sessionLines = new Map();
 
-// 첨부 파일은 Claude Code가 읽을 수 있는 작업 폴더로 복사해서 넘긴다
+// Copy attachments into the working folder the AI tools can read
 const MAX_ATTACH = 5;
 const MAX_ATTACH_BYTES = 30 * 1024 * 1024;
 function copyAttachments(files) {
@@ -452,25 +469,25 @@ function copyAttachments(files) {
     try {
       const st = fs.statSync(src);
       if (!st.isFile()) continue;
-      if (st.size > MAX_ATTACH_BYTES) return { error: `${path.basename(src)} 파일이 너무 큽니다. 30MB 이하 파일만 보낼 수 있습니다.`, list };
+      if (st.size > MAX_ATTACH_BYTES) return { error: t('err.fileTooBig', { name: path.basename(src) }), list };
       const name = path.basename(src);
       const safe = name.replace(/[^\w.\-가-힣]/g, '_').slice(-80);
       const file = `attach-${Date.now()}-${i}-${safe}`;
       fs.copyFileSync(src, path.join(CAPTURE_DIR, file));
       list.push({ file, name });
     } catch (e) {
-      return { error: `${path.basename(String(src))} 파일을 읽지 못했습니다.`, list };
+      return { error: t('err.fileUnreadable', { name: path.basename(String(src)) }), list };
     }
   }
   return { list };
 }
 
-// 윈도우 음성 입력(Win+H)을 띄운다. 매번 PowerShell을 새로 켜면 느려서 하나를 띄워 두고 재사용한다
+// Open Windows voice typing (Win+H). Starting PowerShell each time is slow, so one helper stays running
 function pressVoiceTyping() {
   if (process.platform !== 'win32') return;
   if (!keyHelper || keyHelper.exitCode !== null) {
     keyHelper = spawn('powershell', ['-NoProfile', '-NoLogo', '-ExecutionPolicy', 'Bypass', '-Command', '-'], { windowsHide: true });
-    keyHelper.on('error', (e) => log('음성 입력 도우미 오류', e));
+    keyHelper.on('error', (e) => log('Voice typing helper error', e));
     keyHelper.stdin.on('error', () => {});
     keyHelper.stdin.write("Add-Type -Name K -Namespace W -MemberDefinition '[DllImport(\"user32.dll\")] public static extern void keybd_event(byte b, byte s, uint f, System.UIntPtr e);'\n");
   }
@@ -483,12 +500,12 @@ function killTree(child) {
   else child.kill('SIGKILL');
 }
 
-// 고른 AI 도구로 질문을 보낸다 (도구별 실행 방식은 agents.js)
-const sessionAgents = new Map(); // sessionId → { agent, mode } 그 대화를 시작한 도구와 방식
+// Send the question to the chosen AI (see agents.js and apiAgents.js)
+const sessionAgents = new Map(); // sessionId → { agent, mode } that started the conversation
 function callAgent(agent, prompt, sessionId, onEvent, images = [], attachments = [], modeOverride) {
   const mode = modeOverride || (config.connect[agent] === 'api' ? 'api' : 'cli');
   if (mode === 'api') {
-    log('AI', agent, 'API', config.apiModels[agent] || '기본 모델', sessionId ? '이어서' : '새 대화');
+    log('AI', agent, 'API', config.apiModels[agent] || 'default model', sessionId ? 'follow-up' : 'new');
     return runApi(agent, {
       prompt,
       sessionId,
@@ -499,7 +516,7 @@ function callAgent(agent, prompt, sessionId, onEvent, images = [], attachments =
       log,
     }, onEvent);
   }
-  log('AI', agent, config.models[agent] || '기본 모델', sessionId ? '이어서' : '새 대화');
+  log('AI', agent, config.models[agent] || 'default model', sessionId ? 'follow-up' : 'new');
   return runAgent(agent, {
     prompt,
     sessionId,
@@ -527,7 +544,7 @@ ipcMain.on('set-ignore', (_e, ignore) => {
 
 ipcMain.on('copy', (_e, text) => clipboard.writeText(String(text || '')));
 
-// 창을 주석이 있는 영역만큼만 덮게 줄이거나, 주석이 없으면 숨긴다
+// Shrink the window to the notes' area, or hide it when there are none
 ipcMain.handle('set-region', (_e, r) => {
   if (!overlay || !overlayDisplay) return;
   if (!r) { overlay.hide(); return; }
@@ -540,10 +557,10 @@ ipcMain.handle('set-region', (_e, r) => {
 });
 
 ipcMain.handle('pick-files', async () => {
-  // 오버레이가 항상 맨 위에 있으므로 파일 선택 창이 가려지지 않게 잠시 내린다
+  // The overlay is always on top, so lower it briefly so the file dialog is not hidden
   overlay.setAlwaysOnTop(false);
   try {
-    const r = await dialog.showOpenDialog(overlay, { title: '함께 보낼 파일 고르기', properties: ['openFile', 'multiSelections'] });
+    const r = await dialog.showOpenDialog(overlay, { title: t('ov.pickFilesTitle'), properties: ['openFile', 'multiSelections'] });
     return r.canceled ? [] : r.filePaths;
   } finally {
     overlay.setAlwaysOnTop(true, 'screen-saver');
@@ -557,17 +574,17 @@ ipcMain.on('quit', () => app.quit());
 
 ipcMain.handle('ask', async (e, req) => {
   const cap = lastCapture;
-  if (!cap) return { error: '캡처한 화면이 없습니다. 단축키를 다시 누르세요.' };
+  if (!cap) return { error: t('err.noCapture') };
 
   const preset = req.presetId ? config.presets.find((p) => p.id === req.presetId) : null;
   const question = String(req.question || '').trim();
-  if (!preset && !question) return { error: '질문을 입력하세요.' };
+  if (!preset && !question) return { error: t('err.emptyQuestion') };
 
-  // 빠른 기능은 그 기능의 범위를, 직접 쓴 질문은 입력 바에서 고른 범위를 따른다
+  // Quick actions use their own area; typed questions use the one chosen in the input bar
   const scope = preset ? preset.scope : (req.scope === 'screen' ? 'screen' : 'around');
   const img = cap.image;
   const { width: iw, height: ih } = img.getSize();
-  const k = iw / cap.display.bounds.width; // 논리 좌표 → 실제 픽셀
+  const k = iw / cap.display.bounds.width; // logical → physical pixels
 
   let rect;
   if (scope === 'screen') {
@@ -592,7 +609,7 @@ ipcMain.handle('ask', async (e, req) => {
   const py = Math.round(req.y * k - rect.y);
 
   let task = preset ? preset.prompt : question;
-  if (preset && question) task += `\n추가 요청: ${question}`;
+  if (preset && question) task += `\n${t('prompt.extra', { text: question })}`;
 
   const attached = copyAttachments(req.files);
   if (attached.error) return { error: attached.error };
@@ -602,16 +619,16 @@ ipcMain.handle('ask', async (e, req) => {
     ocrLines = await ocrImage(cropped, { x: rect.x, y: rect.y }, k);
   }
 
-  log('질문', preset ? preset.name : question, file, attached.list.length ? `첨부 ${attached.list.length}개` : '');
+  log('Question', preset ? preset.name : question, file, attached.list.length ? `${attached.list.length} attachment(s)` : '');
   const agent = AGENTS[req.agent] ? req.agent : config.agent;
   const mode = config.connect[agent] === 'api' ? 'api' : 'cli';
   const prompt = buildPrompt(agent, task, file, px, py, scope, attached.list, ocrLines, mode);
   let raw;
   if (mode === 'api') {
-    // API는 캡처를 첫 이미지로, 첨부는 형식에 맞게(이미지·PDF·글) 함께 보낸다
+    // API mode sends the capture as the first image and attachments by type (image, PDF, text)
     raw = await callAgent(agent, prompt, null, streamTo(e.sender, req.reqId), [file], attached.list);
   } else {
-    // Codex는 이미지를 -i로 따로 붙인다 (첨부한 그림 파일도 함께)
+    // Codex takes images separately with -i (attached images too)
     const images = [file, ...attached.list.filter((a) => /\.(png|jpe?g|gif|webp|bmp)$/i.test(a.file)).map((a) => a.file)];
     raw = await callAgent(agent, prompt, null, streamTo(e.sender, req.reqId), images);
   }
@@ -621,17 +638,17 @@ ipcMain.handle('ask', async (e, req) => {
     const src = extractSources(raw.text || '', ocrLines);
     result = { ...raw, text: src.text, highlights: src.highlights };
     if (raw.sessionId && ocrLines.length) sessionLines.set(raw.sessionId, ocrLines);
-    if (src.highlights.length) log('형광펜', `${src.highlights.length}줄`);
+    if (src.highlights.length) log('Highlight', `${src.highlights.length} lines`);
   }
-  log('응답', result.error ? `오류: ${result.error}` : `${(result.text || '').length}자`);
+  log('Answer', result.error ? `error: ${result.error}` : `${(result.text || '').length} chars`);
   return result;
 });
 
 ipcMain.handle('follow-up', async (e, req) => {
   const question = String(req.question || '').trim();
-  if (!question) return { error: '질문을 입력하세요.' };
+  if (!question) return { error: t('err.emptyQuestion') };
   const ocrLines = sessionLines.get(req.sessionId) || [];
-  const rule = ocrLines.length ? `\n\n${SOURCE_RULE}\n(줄 번호는 처음에 준 [화면 글자] 목록 기준입니다)` : '';
+  const rule = ocrLines.length ? `\n\n${sourceRule()}\n${t('prompt.sourceFollow')}` : '';
   const prev = sessionAgents.get(req.sessionId) || { agent: config.agent };
   const raw = await callAgent(prev.agent, `${question}${rule}\n\n${answerStyle()}`, req.sessionId, streamTo(e.sender, req.reqId), [], [], prev.mode);
   if (raw.sessionId) sessionAgents.set(raw.sessionId, prev);
@@ -641,16 +658,16 @@ ipcMain.handle('follow-up', async (e, req) => {
   return { ...raw, text: src.text, highlights: src.highlights };
 });
 
-// ---------- 형광펜 아래 화면이 바뀌었는지 살피기 ----------
-// 형광펜은 캡처한 순간의 위치에 그려지므로, 스크롤 등으로 그 아래 화면이 바뀌면 알려서 숨기게 한다.
-// 주석 창 자체도 캡처에 찍히므로, 처음 찍은 모습을 기준으로 삼고 그 뒤의 변화만 본다.
+// ---------- Watch whether the screen under a highlight changed ----------
+// Highlights are drawn where the text was at capture time, so if scrolling changes the screen beneath, tell the overlay to hide them.
+// The notes themselves appear in the capture, so the first sample is the baseline and only later changes count.
 const watchers = new Map(); // annId → { rects, base }
 let watchTimer = null;
 let pickActive = false;
 const WATCH_SCALE = 0.5;
 
 function sampleRects(bitmap, size, rects) {
-  // 각 영역을 4px 간격으로 훑어 밝기 값을 모은다
+  // Sample brightness every 4px across each area
   const out = [];
   for (const r of rects) {
     const x1 = Math.max(0, Math.floor(r.x * WATCH_SCALE)); const y1 = Math.max(0, Math.floor(r.y * WATCH_SCALE));
@@ -678,7 +695,7 @@ async function watchTick() {
     const img = src.thumbnail;
     const real = img.getSize();
     const bmp = img.toBitmap();
-    // 논리 좌표 → 이 썸네일 픽셀로: WATCH_SCALE을 곱하되 실제 크기에 맞춰 보정
+    // Logical coordinates → thumbnail pixels: scale by WATCH_SCALE, corrected to the real size
     const adj = real.width / (d.bounds.width * WATCH_SCALE);
     for (const [annId, w] of watchers) {
       const rects = w.rects.map((r) => ({ x: r.x * adj, y: r.y * adj, w: r.w * adj, h: r.h * adj }));
@@ -690,12 +707,12 @@ async function watchTick() {
       diff = n ? diff / n : 0;
       if (diff > 14) {
         watchers.delete(annId);
-        log('형광펜 아래 화면 바뀜', Math.round(diff));
+        log('Screen under highlight changed', Math.round(diff));
         if (overlay && !overlay.isDestroyed()) overlay.webContents.send('highlights-stale', { annId });
       }
     }
   } catch (e) {
-    log('형광펜 감시 오류', e);
+    log('Highlight watch error', e);
   }
 }
 
@@ -707,11 +724,11 @@ ipcMain.on('watch-highlights', (_e, { annId, rects }) => {
 ipcMain.on('unwatch-highlights', (_e, { annId }) => watchers.delete(annId));
 ipcMain.on('pick-ended', () => {
   pickActive = false;
-  // 지점 고르기 화면이 사라진 뒤의 모습을 새 기준으로 삼는다
+  // Use the screen after the picking view disappears as the new baseline
   for (const w of watchers.values()) w.base = null;
 });
 
-// 같은 문장이 지금 화면 어디에 있는지 글자로 다시 찾는다 (AI를 다시 부르지 않는다)
+// Find where the same sentences are on the current screen by text (without asking the AI again)
 function norm(s) {
   return String(s).toLowerCase().replace(/[\s\p{P}\p{S}]/gu, '');
 }
@@ -744,11 +761,11 @@ ipcMain.handle('refind-highlights', async (_e, { texts }) => {
     }
     if (best && bestScore >= 0.6) found.push({ ...best.box, text: best.text });
   }
-  log('형광펜 다시 찾기', `${found.length}/${texts.length}`);
+  log('Find highlight again', `${found.length}/${texts.length}`);
   return found;
 });
 
-// 화면 쪽으로 보내는 설정에는 키를 넣지 않는다 (있는지 여부만)
+// Settings sent to the windows never include keys (only whether one exists)
 function publicConfig() {
   const { keys, ...rest } = config;
   return { ...rest, hasKeys: Object.fromEntries(Object.keys(AGENTS).map((id) => [id, !!(keys && keys[id])])) };
@@ -756,7 +773,9 @@ function publicConfig() {
 function agentInfo() {
   const st = agentStatus();
   return Object.fromEntries(Object.entries(AGENTS).map(([id, a]) => [id, {
-    label: a.label, product: a.product, models: a.models, apiModels: API_MODELS[id],
+    label: a.label, product: a.product,
+    models: a.models.map((m) => [m[0], I18N.modelLabel(m)]),
+    apiModels: API_MODELS[id].map((m) => [m[0], I18N.modelLabel(m)]),
     keyPage: KEY_PAGES[id], ...st[id],
   }]));
 }
@@ -770,8 +789,8 @@ ipcMain.handle('save-config', (_e, next) => {
   const presets = (Array.isArray(next.presets) ? next.presets : [])
     .map((p, i) => ({
       id: String(p.id || `p${Date.now()}${i}`),
-      name: String(p.name || '').trim().slice(0, 4),
-      symbol: String(p.symbol || '').trim().slice(0, 10),
+      name: String(p.name || '').trim().slice(0, 12),
+      symbol: String(p.symbol || '').trim().slice(0, 12),
       icon: /^[a-z]{1,20}$/.test(p.icon || '') ? p.icon : '',
       scope: p.scope === 'screen' ? 'screen' : 'around',
       prompt: String(p.prompt || '').trim(),
@@ -804,15 +823,20 @@ ipcMain.handle('save-config', (_e, next) => {
       width: clamp(Number(next.aroundSize?.width) || 900, 200, 4000),
       height: clamp(Number(next.aroundSize?.height) || 560, 150, 4000),
     },
+    language: I18N.LANGS.includes(next.language) ? next.language : config.language,
     presets,
   };
+  // If the language changes and the quick actions are still the defaults, use the new language's defaults
+  if (candidate.language !== config.language && samePresets(presets, I18N.defaultPresets(config.language))) {
+    candidate.presets = I18N.defaultPresets(candidate.language);
+  }
 
   if (!registerHotkey(candidate.hotkey)) {
     registerHotkey(config.hotkey);
-    return { ok: false, error: `${candidate.hotkey}는 등록할 수 없습니다. 다른 프로그램이 쓰고 있거나 형식이 맞지 않습니다.` };
+    return { ok: false, error: t('err.hotkeyTaken', { hotkey: candidate.hotkey }) };
   }
 
-  // 새로 넣은 키는 암호화해서 저장하고, 지우기를 누른 키는 뺀다
+  // Encrypt and store new keys; drop keys marked for removal
   const prevKeys = config.keys;
   config = candidate;
   try {
@@ -825,12 +849,13 @@ ipcMain.handle('save-config', (_e, next) => {
   }
   for (const id of Array.isArray(next.clearKeys) ? next.clearKeys : []) if (config.keys) delete config.keys[id];
   saveConfig(config);
+  applyLanguage();
   applyLoginItem();
   if (tray) tray.setToolTip(`Stannum · ${config.hotkey}`);
   return { ok: true, config: publicConfig(), agents: agentInfo() };
 });
 
-// ---------- 시작 도우미 ----------
+// ---------- Setup guide ----------
 let setupWin = null;
 function openSetup() {
   if (setupWin && !setupWin.isDestroyed()) { setupWin.show(); setupWin.focus(); return; }
@@ -839,7 +864,7 @@ function openSetup() {
     height: 700,
     resizable: false,
     maximizable: false,
-    title: 'Stannum 시작하기',
+    title: t('app.setupTitle'),
     autoHideMenuBar: true,
     icon: path.join(__dirname, 'icon.png'),
     webPreferences: { preload: path.join(__dirname, 'setup-preload.js'), contextIsolation: true, nodeIntegration: false },
@@ -850,13 +875,20 @@ function openSetup() {
 ipcMain.on('open-setup', openSetup);
 ipcMain.handle('setup-status', async () => {
   installedCache = await detectInstalled(config.paths);
-  return { agents: agentInfo(), hotkey: config.hotkey, agent: config.agent };
+  return { agents: agentInfo(), hotkey: config.hotkey, agent: config.agent, language: config.language };
+});
+// Language buttons at the top of the setup guide
+ipcMain.handle('set-language', (_e, lang) => {
+  config = switchLanguage(config, lang);
+  saveConfig(config);
+  applyLanguage();
+  return { language: config.language, agents: agentInfo() };
 });
 ipcMain.handle('setup-install', async (e, id) => {
-  if (!AGENTS[id]) return { ok: false, error: '알 수 없는 AI입니다.' };
-  log('설치 시작', id);
+  if (!AGENTS[id]) return { ok: false, error: t('err.unknownAgent') };
+  log('Install started', id);
   const r = await installAgent(id, (line) => { if (!e.sender.isDestroyed()) e.sender.send('setup-line', line); });
-  log('설치 결과', id, r);
+  log('Install result', id, r);
   if (r.ok) {
     config.paths[id] = r.path;
     installedCache = { ...(installedCache || {}), [id]: true };
@@ -871,20 +903,20 @@ ipcMain.handle('setup-login', async (_e, id) => {
   return { ok: openLogin(id, p || config.paths[id]) };
 });
 ipcMain.handle('setup-check', async (_e, id) => {
-  if (!AGENTS[id]) return { ok: false, error: '알 수 없는 AI입니다.' };
+  if (!AGENTS[id]) return { ok: false, error: t('err.unknownAgent') };
   const p = await resolveExe(id, config.paths[id]);
-  if (!p) return { ok: false, error: `${AGENTS[id].product}가 아직 설치되지 않았습니다.` };
+  if (!p) return { ok: false, error: t('err.notInstalled', { product: AGENTS[id].product }) };
   config.paths[id] = p;
   const r = await checkAgent(id, p, log);
-  log('연결 확인', id, r.ok ? '성공' : r.error);
+  log('Connection check', id, r.ok ? 'ok' : r.error);
   return r;
 });
 ipcMain.handle('setup-key', async (_e, { id, key }) => {
-  if (!AGENTS[id]) return { ok: false, error: '알 수 없는 AI입니다.' };
+  if (!AGENTS[id]) return { ok: false, error: t('err.unknownAgent') };
   const k = String(key || '').trim();
-  if (!k) return { ok: false, error: '키를 붙여 넣으세요.' };
+  if (!k) return { ok: false, error: t('err.pasteKey') };
   const r = await testKey(id, k, config.apiModels[id] || '');
-  log('API 키 확인', id, r.ok ? '성공' : r.error);
+  log('API key check', id, r.ok ? 'ok' : r.error);
   if (!r.ok) return r;
   try { setKey(id, k); } catch (err) { return { ok: false, error: err.message }; }
   saveConfig(config);
@@ -897,17 +929,17 @@ ipcMain.handle('setup-finish', (_e, { id, mode }) => {
   }
   config.setupDone = true;
   saveConfig(config);
-  log('시작 도우미 완료', id, mode);
+  log('Setup finished', id, mode);
   return { ok: true, hotkey: config.hotkey };
 });
 ipcMain.on('open-external', (_e, url) => {
-  // 키 발급 페이지 같은 정해 둔 주소만 연다
+  // Open only known addresses, such as the key pages
   const allowed = Object.values(KEY_PAGES).map((k) => k.url).concat(['https://github.com/skadmstjr/stannum']);
   if (allowed.includes(url)) shell.openExternal(url);
 });
 ipcMain.on('setup-close', () => { if (setupWin && !setupWin.isDestroyed()) setupWin.close(); });
 
-// ---------- 윈도우 시작 시 실행 · 자동 업데이트 (설치판에서만) ----------
+// ---------- Start with Windows · auto-update (installed app only) ----------
 function applyLoginItem() {
   if (!app.isPackaged || process.platform !== 'win32') return;
   app.setLoginItemSettings({ openAtLogin: config.launchAtLogin !== false });
@@ -916,30 +948,31 @@ function checkForUpdates() {
   if (!app.isPackaged) return;
   try {
     const { autoUpdater } = require('electron-updater');
-    autoUpdater.logger = { info: (m) => log('업데이트', m), warn: (m) => log('업데이트 경고', m), error: (m) => log('업데이트 오류', m), debug: () => {} };
+    autoUpdater.logger = { info: (m) => log('Update', m), warn: (m) => log('Update warning', m), error: (m) => log('Update error', m), debug: () => {} };
     autoUpdater.on('update-downloaded', (info) => {
-      log('업데이트 받음', info.version);
+      log('Update downloaded', info.version);
       if (tray && process.platform === 'win32') {
-        tray.displayBalloon({ title: `Stannum ${info.version} 준비됨`, content: '다음에 Stannum을 다시 켤 때 새 버전이 적용됩니다.' });
+        tray.displayBalloon({ title: t('notify.updateTitle', { version: info.version }), content: t('notify.updateBody') });
       }
     });
-    autoUpdater.checkForUpdates().catch((e) => log('업데이트 확인 실패', e));
+    autoUpdater.checkForUpdates().catch((e) => log('Update check failed', e));
     setInterval(() => autoUpdater.checkForUpdates().catch(() => {}), 6 * 60 * 60 * 1000);
   } catch (e) {
-    log('업데이트 기능을 불러오지 못함', e);
+    log('Could not load the updater', e);
   }
 }
 
-// ---------- 앱 ----------
+// ---------- App ----------
 if (!app.requestSingleInstanceLock()) {
   app.quit();
 } else {
   app.on('second-instance', () => (config && !config.setupDone ? openSetup() : openSettings()));
 
   app.whenReady().then(() => {
-    log('시작', `electron ${process.versions.electron}`);
+    log('Start', `electron ${process.versions.electron}`);
     config = loadConfig();
-    detectInstalled(config.paths).then((m) => { installedCache = m; log('AI 도구 설치 여부', m); });
+    I18N.setLang(config.language);
+    detectInstalled(config.paths).then((m) => { installedCache = m; log('Installed AI tools', m); });
     fs.mkdirSync(CAPTURE_DIR, { recursive: true });
     cleanupOldCaptures();
     createOverlay();
@@ -954,16 +987,16 @@ if (!app.requestSingleInstanceLock()) {
       openSettings();
     } else if (process.platform === 'win32') {
       tray.displayBalloon({
-        title: 'Stannum이 실행되었습니다',
-        content: `${config.hotkey}를 누른 다음 질문할 곳을 클릭하세요.`,
+        title: t('notify.startedTitle'),
+        content: t('notify.startedBody', { hotkey: config.hotkey }),
       });
     }
   });
 
-  // 오버레이가 항상 떠 있으므로 창이 모두 닫혀도 종료하지 않는다
+  // The overlay is always running, so do not quit when all windows close
   app.on('window-all-closed', () => {});
   app.on('will-quit', () => {
-    log('종료');
+    log('Quit');
     globalShortcut.unregisterAll();
     if (keyHelper && keyHelper.exitCode === null) keyHelper.kill();
   });

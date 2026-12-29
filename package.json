@@ -1,7 +1,7 @@
 {
   "name": "stannum",
   "productName": "Stannum",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Press a hotkey, click anywhere on screen, and get an AI annotation right there.",
   "author": "skadmstjr",
   "license": "MIT",
@@ -31,6 +31,7 @@
       "main.js",
       "agents.js",
       "apiAgents.js",
+      "i18n.js",
       "preload.js",
       "setup-preload.js",
       "overlay.html",

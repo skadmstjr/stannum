@@ -1,157 +1,166 @@
 <!DOCTYPE html>
-<html lang="ko">
+<html lang="en">
 <head>
   <meta charset="UTF-8">
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self'; script-src 'self'; font-src 'self'">
-  <title>Stannum 설정</title>
+  <title data-i18n="st.title">Stannum Settings</title>
   <link rel="stylesheet" href="fonts/fonts.css">
   <link rel="stylesheet" href="settings.css">
 </head>
 <body>
   <header>
     <span class="mark">※</span>
-    <h1>Stannum 설정</h1>
+    <h1 data-i18n="st.title">Stannum Settings</h1>
     <span class="version" id="version"></span>
   </header>
 
   <section>
-    <h2>기본</h2>
+    <h2 data-i18n="st.basic">General</h2>
     <label class="field">
-      <span class="label">단축키</span>
+      <span class="label" data-i18n="st.language">Language</span>
+      <select id="language">
+        <option value="en">English</option>
+        <option value="ko">한국어</option>
+      </select>
+      <span class="help" data-i18n="st.languageHelp"></span>
+    </label>
+    <label class="field">
+      <span class="label" data-i18n="st.hotkey">Hotkey</span>
       <input id="hotkey" type="text" readonly>
-      <span class="help">입력칸을 누른 뒤 원하는 키 조합을 누르세요.</span>
+      <span class="help" data-i18n="st.hotkeyHelp"></span>
     </label>
     <div class="field">
-      <span class="label">AI</span>
+      <span class="label" data-i18n="st.ai">AI</span>
       <div class="agents" id="agents"></div>
-      <span class="help" id="agentHelp">질문을 받을 AI를 고르세요. 입력 바에서 질문마다 바꿀 수도 있습니다.</span>
+      <span class="help" id="agentHelp"></span>
     </div>
     <div class="field">
-      <span class="label">연결 방식</span>
+      <span class="label" data-i18n="st.connection">Connection</span>
       <div class="seg" id="connSeg">
-        <button type="button" data-mode="cli">구독 계정</button>
-        <button type="button" data-mode="api">API 키</button>
+        <button type="button" data-mode="cli" data-i18n="st.connCli">Subscription</button>
+        <button type="button" data-mode="api" data-i18n="st.connApi">API key</button>
       </div>
       <span class="help" id="connHelp"></span>
     </div>
     <div class="field" id="keyField" hidden>
-      <span class="label">API 키</span>
+      <span class="label" data-i18n="st.apiKey">API key</span>
       <div class="model-row">
         <input id="keyInput" type="password" spellcheck="false" autocomplete="off">
-        <button id="keyClear" class="ghost" type="button">지우기</button>
+        <button id="keyClear" class="ghost" type="button" data-i18n="st.keyClear">Remove</button>
       </div>
-      <span class="help">키는 이 컴퓨터에만 윈도우 암호화로 잠가서 저장합니다. <button id="keyPage" class="inline-link" type="button"></button></span>
+      <span class="help"><span data-i18n="st.keyHelp"></span> <button id="keyPage" class="inline-link" type="button"></button></span>
     </div>
     <div class="field">
-      <span class="label">모델</span>
+      <span class="label" data-i18n="st.model">Model</span>
       <div class="model-row">
         <select id="modelSel"></select>
-        <input id="modelCustom" type="text" spellcheck="false" placeholder="모델 이름" hidden>
+        <input id="modelCustom" type="text" spellcheck="false" data-i18n-ph="st.modelName" hidden>
       </div>
-      <span class="help">고른 AI가 쓸 모델입니다. 빠른 모델일수록 답이 빨리 오고, 깊은 모델일수록 꼼꼼합니다.</span>
+      <span class="help" data-i18n="st.modelHelp"></span>
     </div>
     <details class="field more" id="pathField">
-      <summary>실행 경로</summary>
+      <summary data-i18n="st.path">Program path</summary>
       <input id="agentPath" type="text" spellcheck="false">
-      <span class="help">고른 AI 도구의 실행 파일입니다. 보통은 그대로 두면 됩니다.</span>
+      <span class="help" data-i18n="st.pathHelp"></span>
     </details>
     <label class="field">
-      <span class="label">글꼴</span>
+      <span class="label" data-i18n="st.font">Font</span>
       <select id="font">
-        <option value="orbit">Orbit · 미래적인 느낌</option>
-        <option value="pretendard">Pretendard · 깔끔한 느낌</option>
-        <option value="system">맑은 고딕 · 윈도우 기본</option>
+        <option value="orbit" data-i18n="st.fontOrbit"></option>
+        <option value="pretendard" data-i18n="st.fontPretendard"></option>
+        <option value="system" data-i18n="st.fontSystem"></option>
       </select>
-      <span class="help">화면에 뜨는 답변과 입력 바에 쓰는 글꼴입니다.</span>
+      <span class="help" data-i18n="st.fontHelp"></span>
     </label>
     <label class="field">
-      <span class="label">직접 쓴 질문을 보낼 범위</span>
+      <span class="label" data-i18n="st.scope">Area for typed questions</span>
       <select id="askScope">
-        <option value="around">클릭한 주변</option>
-        <option value="screen">화면 전체</option>
+        <option value="around" data-i18n="st.scopeAround"></option>
+        <option value="screen" data-i18n="st.scopeScreen"></option>
       </select>
-      <span class="help">입력 바의 범위 버튼으로 질문할 때마다 바꿀 수도 있습니다. 빠른 기능은 각 기능의 범위를 따릅니다.</span>
+      <span class="help" data-i18n="st.scopeHelp"></span>
     </label>
     <label class="field check">
       <input id="webSearch" type="checkbox">
-      <span>필요하면 웹 검색 허용하기</span>
+      <span data-i18n="st.webSearch"></span>
     </label>
     <label class="field check">
       <input id="highlight" type="checkbox">
-      <span>답의 근거가 된 화면 속 문장에 형광펜 칠하기</span>
+      <span data-i18n="st.highlight"></span>
     </label>
     <label class="field check">
       <input id="autoSpeak" type="checkbox">
-      <span>답변이 끝나면 소리 내어 읽기</span>
+      <span data-i18n="st.autoSpeak"></span>
     </label>
     <label class="field check">
       <input id="launchAtLogin" type="checkbox">
-      <span>윈도우를 켜면 Stannum도 함께 켜기</span>
+      <span data-i18n="st.launchAtLogin"></span>
     </label>
     <div class="field">
-      <span class="label">주변 캡처 크기</span>
+      <span class="label" data-i18n="st.aroundSize">Capture size around the click</span>
       <div class="size">
         <input id="aw" type="number" min="200" max="4000" step="10">
         <span>×</span>
         <input id="ah" type="number" min="150" max="4000" step="10">
       </div>
-      <span class="help">클릭한 지점을 가운데 두고 이 크기만큼 잘라서 보냅니다.</span>
+      <span class="help" data-i18n="st.aroundHelp"></span>
     </div>
   </section>
 
   <section>
     <div class="section-head">
-      <h2>빠른 기능</h2>
-      <button id="reset" class="ghost" type="button">기본값으로 되돌리기</button>
+      <h2 data-i18n="st.presets">Quick actions</h2>
+      <button id="reset" class="ghost" type="button" data-i18n="st.reset">Restore defaults</button>
     </div>
-    <p class="help">+ 버튼을 누르면 펼쳐지는 기능입니다. 칸에는 영어 이름이 표시되고, /이름이나 /영어 이름으로도 부를 수 있습니다.</p>
+    <p class="help" data-i18n="st.presetsHelp"></p>
     <div id="presets"></div>
-    <button id="add" class="ghost wide" type="button">기능 추가</button>
+    <button id="add" class="ghost wide" type="button" data-i18n="st.add">Add action</button>
   </section>
 
   <footer>
-    <button id="quit" class="ghost" type="button">Stannum 끄기</button>
-    <button id="openSetup" class="ghost" type="button">시작 도우미</button>
+    <button id="quit" class="ghost" type="button" data-i18n="st.quit">Quit Stannum</button>
+    <button id="openSetup" class="ghost" type="button" data-i18n="st.openSetup">Setup Guide</button>
     <span id="status"></span>
-    <button id="save" class="primary" type="button">저장</button>
+    <button id="save" class="primary" type="button" data-i18n="st.save">Save</button>
   </footer>
 
   <template id="preset-row">
     <div class="preset">
       <div class="preset-top">
-        <input class="name" type="text" maxlength="4" placeholder="이름">
-        <input class="symbol" type="text" maxlength="10" placeholder="영어 이름" title="+ 메뉴 칸에 표시됩니다. /명령으로도 쓸 수 있습니다.">
-        <select class="icon" title="+ 메뉴 원 안에 넣을 아이콘">
-          <option value="explain">전구</option>
-          <option value="translate">번역</option>
-          <option value="summary">줄 목록</option>
-          <option value="solve">체크</option>
-          <option value="review">돋보기</option>
-          <option value="cite">따옴표</option>
-          <option value="figure">그래프</option>
-          <option value="error">경고</option>
-          <option value="word">책</option>
-          <option value="notes">메모</option>
-          <option value="code">코드</option>
-          <option value="question">물음표</option>
-          <option value="idea">별</option>
-          <option value="highlight">형광펜</option>
-          <option value="">글자</option>
+        <input class="name" type="text" maxlength="12" data-i18n-ph="st.pName">
+        <input class="symbol" type="text" maxlength="12" data-i18n-ph="st.pLabel" data-i18n-title="st.pLabelTip">
+        <select class="icon" data-i18n-title="st.pIconTip">
+          <option value="explain" data-i18n="icon.explain"></option>
+          <option value="translate" data-i18n="icon.translate"></option>
+          <option value="summary" data-i18n="icon.summary"></option>
+          <option value="solve" data-i18n="icon.solve"></option>
+          <option value="review" data-i18n="icon.review"></option>
+          <option value="cite" data-i18n="icon.cite"></option>
+          <option value="figure" data-i18n="icon.figure"></option>
+          <option value="error" data-i18n="icon.error"></option>
+          <option value="word" data-i18n="icon.word"></option>
+          <option value="notes" data-i18n="icon.notes"></option>
+          <option value="code" data-i18n="icon.code"></option>
+          <option value="question" data-i18n="icon.question"></option>
+          <option value="idea" data-i18n="icon.idea"></option>
+          <option value="highlight" data-i18n="icon.highlight"></option>
+          <option value="" data-i18n="icon.none"></option>
         </select>
         <select class="scope">
-          <option value="around">클릭한 주변</option>
-          <option value="screen">화면 전체</option>
+          <option value="around" data-i18n="st.scopeAround"></option>
+          <option value="screen" data-i18n="st.scopeScreen"></option>
         </select>
         <div class="tools">
-          <button class="up" type="button" title="위로">↑</button>
-          <button class="down" type="button" title="아래로">↓</button>
-          <button class="del" type="button" title="삭제">삭제</button>
+          <button class="up" type="button" data-i18n-title="st.pUp">↑</button>
+          <button class="down" type="button" data-i18n-title="st.pDown">↓</button>
+          <button class="del" type="button" data-i18n-title="st.pDelete" data-i18n="st.pDelete">Delete</button>
         </div>
       </div>
-      <textarea class="prompt" rows="2" placeholder="이 기능을 누르면 보낼 요청을 쓰세요"></textarea>
+      <textarea class="prompt" rows="2" data-i18n-ph="st.pPrompt"></textarea>
     </div>
   </template>
 
+  <script src="i18n.js"></script>
   <script src="settings.js"></script>
 </body>
 </html>

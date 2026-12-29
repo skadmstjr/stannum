@@ -1,5 +1,6 @@
-// 주석 — 설정 화면
+// Stannum — settings window
 const api = window.stannum;
+const T = (key, vars) => I18N.t(key, vars);
 const $ = (id) => document.getElementById(id);
 const list = $('presets');
 const rowTpl = $('preset-row');
@@ -7,6 +8,7 @@ let defaults = null;
 
 function addRow(p = { id: '', name: '', symbol: '', icon: 'question', scope: 'around', prompt: '' }) {
   const row = rowTpl.content.firstElementChild.cloneNode(true);
+  I18N.apply(row);
   row.dataset.id = p.id || `p${Date.now()}${Math.floor(Math.random() * 1000)}`;
   row.querySelector('.name').value = p.name;
   row.querySelector('.symbol').value = p.symbol || '';
@@ -24,7 +26,19 @@ function addRow(p = { id: '', name: '', symbol: '', icon: 'question', scope: 'ar
   return row;
 }
 
+// Changing the language refills the text right away (model names update on save)
+function setLanguage(lang) {
+  I18N.setLang(lang);
+  I18N.apply(document);
+  for (const row of list.children) I18N.apply(row);
+  $('version').textContent = appVersion ? T('st.version', { v: appVersion }) : '';
+  if (agentState && agentMeta[agentState.agent]) renderAgents();
+}
+$('language').addEventListener('change', () => { saveAgentFields(); setLanguage($('language').value); });
+
 function fill(c) {
+  $('language').value = c.language || 'en';
+  setLanguage($('language').value);
   $('hotkey').value = c.hotkey;
   $('font').value = c.font || 'orbit';
   $('autoSpeak').checked = !!c.autoSpeak;
@@ -51,6 +65,7 @@ function fill(c) {
 
 function collect() {
   return {
+    language: $('language').value,
     hotkey: $('hotkey').value,
     font: $('font').value,
     autoSpeak: $('autoSpeak').checked,
@@ -83,7 +98,7 @@ function setStatus(msg, isError = false) {
   s.classList.toggle('error', isError);
 }
 
-// 단축키 입력: 실제로 누른 키 조합을 Electron 형식으로 기록한다
+// Hotkey box: record the pressed combination in Electron's format
 const KEY_NAMES = {
   ' ': 'Space', ArrowUp: 'Up', ArrowDown: 'Down', ArrowLeft: 'Left', ArrowRight: 'Right',
   Escape: 'Esc', Enter: 'Enter', Tab: 'Tab', Backspace: 'Backspace', Delete: 'Delete',
@@ -105,24 +120,23 @@ $('hotkey').addEventListener('keydown', (e) => {
   else key = KEY_NAMES[e.key];
   if (!key) return;
   if (!mods.some((m) => m !== 'Shift') && !/^F\d/.test(key)) {
-    setStatus('Ctrl이나 Alt를 함께 눌러야 다른 프로그램과 겹치지 않습니다.', true);
+    setStatus(T('st.needModifier'), true);
     return;
   }
   e.target.value = [...mods, key].join('+');
   setStatus('');
 });
 
-// 앱을 껐다 켜기 전 버전에는 끄기 기능이 없으므로 버튼을 숨긴다
+// Hide the quit button if the running app is too old to support it
 if (typeof api.quit === 'function') $('quit').addEventListener('click', () => api.quit());
 else $('quit').hidden = true;
 
 $('add').addEventListener('click', () => addRow().querySelector('.name').focus());
 
 $('reset').addEventListener('click', () => {
-  if (!defaults) return;
   list.innerHTML = '';
-  defaults.presets.forEach(addRow);
-  setStatus('기본 기능으로 바꿨습니다. 저장을 눌러야 적용됩니다.');
+  I18N.defaultPresets($('language').value).forEach(addRow);
+  setStatus(T('st.resetDone'));
 });
 
 $('save').addEventListener('click', async () => {
@@ -130,19 +144,19 @@ $('save').addEventListener('click', async () => {
   if (res.ok) {
     if (res.agents) agentMeta = res.agents;
     fill(res.config);
-    setStatus('저장했습니다.');
+    setStatus(T('st.saved'));
   } else {
     setStatus(res.error, true);
   }
 });
 
-// ---------- AI 고르기 ----------
+// ---------- Choosing the AI ----------
 let agentMeta = {};
 let agentState = { agent: 'claude', connect: {}, models: {}, apiModels: {}, paths: {}, newKeys: {}, clearKeys: new Set(), hasKeys: {} };
 
 const modeOf = (id) => (agentState.connect[id] === 'api' ? 'api' : 'cli');
 
-// 지금 보고 있는 AI의 입력칸 값을 상태에 옮겨 둔다 (다른 AI로 넘어가거나 저장할 때)
+// Copy the fields of the AI being shown into the state (before switching AI or saving)
 function saveAgentFields() {
   const id = agentState.agent;
   const sel = $('modelSel').value;
@@ -156,10 +170,10 @@ function saveAgentFields() {
 
 function statusText(id, a) {
   if (modeOf(id) === 'api') {
-    if (agentState.newKeys[id]) return 'API 키 저장 전';
-    return agentState.hasKeys[id] && !agentState.clearKeys.has(id) ? 'API 키 연결됨' : 'API 키 없음';
+    if (agentState.newKeys[id]) return T('st.statusKeyPending');
+    return agentState.hasKeys[id] && !agentState.clearKeys.has(id) ? T('st.statusKeyOk') : T('st.statusKeyNone');
   }
-  return a.installed ? a.product : `${a.product} 설치 안 됨`;
+  return a.installed ? a.product : T('st.statusNotInstalled', { product: a.product });
 }
 
 function renderAgents() {
@@ -186,24 +200,24 @@ function renderAgents() {
 
   for (const btn of $('connSeg').children) btn.classList.toggle('on', btn.dataset.mode === mode);
   $('connHelp').textContent = mode === 'api'
-    ? `${a.keyPage.company}에서 발급한 API 키로 질문합니다. 쓴 만큼 요금이 나갑니다.`
-    : `${a.product}에 로그인한 내 구독 계정으로 질문합니다. 추가 요금이 없습니다.`;
+    ? T('st.connApiHelp', { company: a.keyPage.company })
+    : T('st.connCliHelp', { product: a.product });
   $('keyField').hidden = mode !== 'api';
   $('pathField').hidden = mode === 'api';
   $('keyInput').value = agentState.newKeys[id] || '';
   const saved = agentState.hasKeys[id] && !agentState.clearKeys.has(id);
-  $('keyInput').placeholder = saved ? '저장된 키가 있습니다. 바꾸려면 새 키를 붙여 넣으세요' : '키를 붙여 넣으세요';
+  $('keyInput').placeholder = saved ? T('st.keySaved') : T('st.keyPaste');
   $('keyClear').hidden = !saved && !agentState.newKeys[id];
-  $('keyPage').textContent = `${a.keyPage.company}에서 키 만들기 ↗`;
+  $('keyPage').textContent = T('st.keyPage', { company: a.keyPage.company });
 
   const ready = mode === 'api' ? saved || !!agentState.newKeys[id] : a.installed;
   $('agentHelp').textContent = ready
-    ? '질문을 받을 AI를 고르세요. 입력 바에서 질문마다 바꿀 수도 있습니다.'
+    ? T('st.aiHelp')
     : mode === 'api'
-      ? `${a.label}를 쓰려면 아래에 API 키를 넣으세요.`
-      : `${a.product}가 설치되어 있지 않습니다. 아래 시작 도우미를 누르면 설치부터 로그인까지 안내합니다.`;
+      ? T('st.aiNeedKey', { label: a.label })
+      : T('st.aiNeedInstall', { product: a.product });
 
-  // 모델 목록: 연결 방식마다 다르다. 목록에 없는 모델은 '기타'로 직접 입력
+  // Model list differs per connection. Models not in the list can be typed via 'Other'
   const models = mode === 'api' ? a.apiModels : a.models;
   const sel = $('modelSel');
   sel.innerHTML = '';
@@ -213,7 +227,7 @@ function renderAgents() {
     sel.append(o);
   }
   const other = document.createElement('option');
-  other.value = '__custom'; other.textContent = '기타 (직접 입력)';
+  other.value = '__custom'; other.textContent = T('model.custom');
   sel.append(other);
   const cur = (mode === 'api' ? agentState.apiModels[id] : agentState.models[id]) || '';
   const known = models.some(([v]) => v === cur);
@@ -246,9 +260,10 @@ $('modelSel').addEventListener('change', () => {
   if (custom) $('modelCustom').focus();
 });
 
+let appVersion = '';
 api.getConfig().then(({ config, defaults: d, agents, version }) => {
   defaults = d;
   agentMeta = agents || {};
-  $('version').textContent = version ? `버전 ${version}` : '';
+  appVersion = version || '';
   fill(config);
 });

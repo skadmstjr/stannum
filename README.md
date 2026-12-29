@@ -1,85 +1,89 @@
 <p align="center">
-  <img src="icon.png" width="56" alt="Stannum 로고">
+  <img src="icon.png" width="56" alt="Stannum logo">
 </p>
 
 <h1 align="center">Stannum</h1>
 
 <p align="center">
-  단축키를 누르고 화면의 한 곳을 클릭하면, 그 자리에 AI의 답이 주석처럼 달립니다.<br>
-  <sub>Press a hotkey, click anywhere on your screen, and get an AI annotation right there.</sub>
+  Press a hotkey, click anywhere on your screen, and get an AI annotation right there.
 </p>
 
 <p align="center">
-  <img src="docs/answer.png" width="720" alt="그래프를 가리키자 옆에 답변이 주석처럼 떠오른 화면">
+  <b>English</b> · <a href="README.ko.md">한국어</a>
+</p>
+
+<p align="center">
+  <img src="docs/answer.png" width="720" alt="Pointing at a chart makes an answer appear beside it like an annotation">
 </p>
 
 ---
 
-## 왜 만들었나요
+## Why
 
-논문을 읽을 때 쓰는 AI 서비스 중에는 그림에 바로 질문하거나, 클릭 한 번으로 번역하거나, 중요한 곳을 표시해 주는 기능을 가진 것들이 있습니다. 반면 보통 AI 채팅을 쓰면 화면을 캡처하고, 채팅 창으로 옮기고, 질문을 다시 쓰는 과정을 매번 거쳐야 합니다.
+Some AI tools for reading papers let you ask about a figure directly, translate with one click, or mark the important parts. With an ordinary AI chat, though, you have to take a screenshot, move it into the chat window, and type your question again every time.
 
-Stannum은 그 과정을 없앱니다. 보고 있는 화면 위에서 바로 묻고, 답도 그 자리에 받습니다. 논문, 강의 자료, 코드, 웹 페이지 등 화면에 보이는 것이라면 무엇이든 대상이 됩니다.
+Stannum removes those steps. You ask right on top of whatever you are looking at, and the answer appears in the same spot. Papers, lecture slides, code, web pages: anything on your screen works.
 
-> **이름에 대해** — Stannum은 원소 주석(Sn)의 라틴어 이름입니다. 원래 이름 "주석(註釋)"과 소리가 같은 금속 "주석(朱錫)"에서 따왔습니다. 주석은 다른 금속 위를 얇게 덮는 도금에 쓰이는데, 이 앱도 화면 위에 얇은 막을 하나 덧씌웁니다.
+> **About the name** — Stannum is the Latin name for tin (Sn). The app was first called 주석 (*jusuk*), which in Korean means both "annotation" and "tin". Tin is used to plate a thin layer over other metals, and this app lays a thin layer over your screen.
 
-## 기능
+## Features
 
 | | |
 | --- | --- |
-| **어디서든 질문** | 어떤 프로그램을 보고 있든 단축키(기본 `Alt+Q`)를 누르고 궁금한 곳을 클릭하면 됩니다. |
-| **그 자리에 답변** | 가리킨 지점에서 선이 뻗어 나가고, 그 끝에 답이 실시간으로 흘러나옵니다. 따로 창이 뜨지 않습니다. |
-| **빠른 기능 (+ 메뉴, / 명령)** | 설명, 번역, 요약, 풀이, 검토 같은 자주 쓰는 요청을 버튼 하나나 `/번역` 같은 명령으로 보냅니다. 직접 추가하고 고칠 수 있습니다. |
-| **웹 검색** | 화면만으로 답하기 어렵거나 최신 정보가 필요하면 Claude가 웹을 찾아보고, 출처를 함께 알려 줍니다. |
-| **파일 첨부** | PDF, 이미지, 코드 같은 파일을 화면과 함께 보낼 수 있습니다. 입력 바로 끌어다 놓아도 됩니다. |
-| **말로 묻고 듣기** | 윈도우 음성 입력으로 말해서 질문하고, 답을 소리로 읽어 들을 수 있습니다. |
-| **근거에 형광펜** | 답이 화면 속 글에서 나왔다면, 그 근거가 된 문장에 형광펜을 칠해 줍니다. **Highlight** 기능으로 화면의 핵심 문장만 골라 칠할 수도 있습니다. |
-| **이어서 질문** | 답변 위에 마우스를 올리면 같은 대화로 이어서 물어볼 수 있는 칸이 나타납니다. |
-| **여러 주석 동시에** | 주석은 직접 닫기 전까지 화면에 남습니다. 여러 곳에 달아 두고 비교할 수 있고, 끌어서 옮길 수도 있습니다. |
-| **방해하지 않는 화면** | 주석이 없는 곳의 클릭은 아래 프로그램으로 그대로 전달됩니다. 주석을 띄워 둔 채로 영상을 보거나 하던 작업을 계속할 수 있습니다. |
-| **AI 고르기** | Claude, GPT, Gemini 중에서 고릅니다. 입력 바의 AI 이름을 누르면 질문마다 바꿀 수 있습니다. |
-| **내 구독 또는 API 키** | 이미 쓰고 있는 Claude·ChatGPT·Google 구독으로 쓸 수 있고, 원하면 API 키로도 연결할 수 있습니다. |
-| **설치 도우미** | 처음 켜면 AI 고르기부터 설치, 로그인, 연결 확인까지 버튼으로 안내합니다. |
-| **자동 업데이트** | 새 버전이 나오면 알아서 받아 두고, 다음에 켤 때 적용합니다. |
+| **Ask anywhere** | Whatever program you are in, press the hotkey (`Alt+Q` by default) and click where you have a question. |
+| **Answer in place** | A line extends from the point you clicked, and the answer streams in at its end. No separate window opens. |
+| **Quick actions (+ menu, / commands)** | Send common requests like Explain, Translate, Summary, Solve and Review with one button or a command like `/translate`. You can add and edit your own. |
+| **Web search** | When the screen alone is not enough or you need current information, the AI searches the web and names its sources. |
+| **Attachments** | Send PDFs, images, code and other files along with the screen. You can drag them onto the input bar. |
+| **Speak and listen** | Ask by voice with Windows voice typing, and have answers read aloud. |
+| **Highlight the source** | When an answer comes from text on your screen, Stannum highlights the sentences it is based on. The **Highlight** action marks just the key sentences on screen. |
+| **Follow-up questions** | Hover over an answer to get a box for continuing the same conversation. |
+| **Many notes at once** | Notes stay until you close them. Pin several around the screen to compare, and drag them where you like. |
+| **Stays out of the way** | Clicks outside notes go straight to the program underneath. Keep notes open while you watch a video or keep working. |
+| **Choose your AI** | Pick Claude, GPT or Gemini. Click the AI name in the input bar to switch for each question. |
+| **Your subscription or an API key** | Use the Claude, ChatGPT or Google subscription you already have, or connect with an API key. |
+| **Setup guide** | On first launch, buttons walk you through choosing an AI, installing, signing in and checking the connection. |
+| **Auto-update** | New versions download in the background and apply the next time you start Stannum. |
+| **English and Korean** | The app and AI answers can be in English or Korean. A new install follows your Windows language. |
 
 <p align="center">
-  <img src="docs/ask.png" width="360" alt="입력 바와 + 메뉴가 펼쳐진 화면">
-  <img src="docs/hover.png" width="360" alt="답변 위에 마우스를 올려 배경과 메뉴가 나타난 화면">
+  <img src="docs/ask.png" width="360" alt="The input bar with the + menu open">
+  <img src="docs/hover.png" width="360" alt="Hovering over an answer shows its background and menu">
 </p>
 
-## 설치
+## Install
 
-### 1. 설치 파일 받기
+### 1. Download the installer
 
-**[Releases 페이지](https://github.com/skadmstjr/stannum/releases/latest)에서 `Stannum-Setup-버전.exe`를 받아 실행하세요.** 설치는 몇 초면 끝나고, 바탕화면과 시작 메뉴에 Stannum이 생깁니다. 관리자 권한이나 Node.js는 필요 없습니다.
+**Download `Stannum-Setup-<version>.exe` from the [Releases page](https://github.com/skadmstjr/stannum/releases/latest) and run it.** It installs in a few seconds and adds Stannum to your desktop and Start menu. No admin rights or Node.js needed.
 
-> **"Windows의 PC 보호" 창이 뜨면** — 개인이 만든 프로그램이라 마이크로소프트 인증서가 없어서 뜨는 경고입니다. **추가 정보**를 누른 뒤 **실행**을 누르면 됩니다.
+> **If you see "Windows protected your PC"** — this warning appears because the app is made by an individual and has no Microsoft code-signing certificate. Click **More info**, then **Run anyway**.
 
-필요한 것은 Windows 10 또는 11, 그리고 아래 중 하나입니다.
+You need Windows 10 or 11 and one of the following.
 
-| AI | 구독 계정으로 쓸 때 | API 키로 쓸 때 |
+| AI | With a subscription | With an API key |
 | --- | --- | --- |
-| Claude | Claude 유료 구독 (Pro 이상) | Anthropic API 키 |
-| GPT | ChatGPT 구독 (Plus 이상) | OpenAI API 키 |
-| Gemini | Google 계정 | Google AI Studio API 키 |
+| Claude | A paid Claude plan (Pro or higher) | An Anthropic API key |
+| GPT | A ChatGPT plan (Plus or higher) | An OpenAI API key |
+| Gemini | A Google account | A Google AI Studio API key |
 
-### 2. 시작 도우미 따라가기
+### 2. Follow the setup guide
 
-설치가 끝나면 Stannum이 켜지면서 시작 도우미가 뜹니다.
+When the install finishes, Stannum starts and the setup guide opens. Use the **English / 한국어** buttons at the top right to change the language.
 
-1. **AI 고르기** — Claude, GPT, Gemini 중 하나를 고릅니다. 이미 컴퓨터에 깔려 있는 것은 "바로 쓸 수 있음"으로 표시됩니다.
-2. **연결 방식 고르기** — 구독이 있으면 **구독 계정으로 연결**(추천, 추가 요금 없음), 없으면 **API 키로 연결**(쓴 만큼 요금)을 고릅니다.
-3. **연결하기**
-   - 구독 계정: **설치하기**를 누르면 각 회사의 공식 명령줄 도구(Claude Code, Codex CLI, Antigravity CLI)를 알아서 설치합니다. 이어서 **로그인 창 열기**를 누르고, 브라우저가 열리면 내 계정으로 로그인합니다. 마지막으로 **확인하기**를 누르면 짧은 질문을 보내 연결을 확인합니다.
-   - API 키: **키 만들기** 링크에서 키를 만들어 붙여 넣고 **확인하고 저장**을 누릅니다.
-4. **완료** — `Alt+Q`를 누르고 궁금한 곳을 클릭하면 됩니다.
+1. **Choose AI** — Pick Claude, GPT or Gemini. Anything already on your computer is marked "Ready to use".
+2. **Connection** — If you have a subscription, choose **Connect with your subscription** (recommended, no extra charge). Otherwise choose **Connect with an API key** (pay for what you use).
+3. **Connect**
+   - Subscription: **Install** sets up the company's official command-line tool (Claude Code, Codex CLI or Antigravity CLI) for you. Then click **Open sign-in** and sign in when your browser opens. Finally, **Check** sends a short question to confirm everything works.
+   - API key: create a key from the **Create a key** link, paste it, and click **Check and save**.
+4. **Done** — Press `Alt+Q` and click where you have a question.
 
-로그인과 API 키 만들기는 본인 계정이라 직접 해야 합니다. 나머지는 도우미가 합니다. 다른 AI를 더 연결하고 싶으면 설정 창의 **시작 도우미** 버튼을 누르세요.
+Signing in and creating an API key use your own account, so you do those yourself. The guide does the rest. To connect another AI later, click **Setup Guide** in Settings.
 
 <details>
-<summary><b>개발용으로 소스에서 실행하기</b></summary>
+<summary><b>Run from source (for development)</b></summary>
 
-Node.js 18 이상이 필요합니다.
+Requires Node.js 18 or later.
 
 ```powershell
 git clone https://github.com/skadmstjr/stannum.git
@@ -88,236 +92,241 @@ npm install
 npm start
 ```
 
-`start.bat`은 위 과정을 한 번에 해 주고, `make-shortcut.bat`은 검은 창 없이 켜지는 바로가기를 만듭니다. 설치 파일은 `npm run dist`로 만들 수 있고, `v`로 시작하는 태그를 올리면 GitHub Actions가 설치 파일을 만들어 Releases에 올립니다.
+`start.bat` does the above in one step, and `make-shortcut.bat` creates a shortcut that starts without a console window. Build the installer with `npm run dist`. Pushing a tag that starts with `v`, or running the **Release** workflow from the Actions tab, makes GitHub Actions build the installer and publish it to Releases.
 </details>
 
-## 사용법
+## Usage
 
-### 기본 흐름
+### The basics
 
-1. 아무 화면에서나 **`Alt+Q`** 를 누릅니다. 화면이 살짝 밝아지면서 위쪽에 안내가 뜹니다.
-2. 궁금한 곳을 **클릭**합니다. 그 자리에 입력 바가 나타납니다.
-3. 질문을 쓰고 **Enter** 를 누르거나, **+** 를 눌러 빠른 기능을 고릅니다. 입력 바의 **주변만 / 화면 전체** 버튼으로 이번 질문에 보낼 범위를 바꿀 수 있습니다.
-4. 클릭한 지점에서 선이 뻗어 나가고, 답이 실시간으로 나타납니다.
+1. On any screen, press **`Alt+Q`**. The screen brightens slightly and a hint appears at the top.
+2. **Click** where you have a question. An input bar appears there.
+3. Type a question and press **Enter**, or press **+** to pick a quick action. The **Nearby / Full screen** button in the input bar chooses how much of the screen to send with this question.
+4. A line extends from the point you clicked and the answer streams in.
 
-`Esc`를 누르면 지점 고르기나 입력을 취소합니다.
+Press `Esc` to cancel picking a point or typing.
 
-### 빠른 기능 (+ 메뉴)
+### Quick actions (+ menu)
 
-입력 바 오른쪽의 **+** 를 누르면 기능마다 아이콘이 든 원이 + 주위로 펼쳐집니다. 원에 마우스를 올리면 아래에 이름이 뜹니다. 원을 누르거나, 메뉴가 펼쳐진 상태에서 원 왼쪽 위의 **번호 키**를 누르면 바로 보냅니다.
+Press **+** on the right of the input bar and a circle with an icon for each action fans out around it. Hover a circle to see its name. Click a circle, or with the menu open press the **number key** shown at its top left, to send it right away.
 
-| 번호 | 아이콘 | 영어 이름 | 이름 | 보내는 범위 | 하는 일 |
-| --- | --- | --- | --- | --- | --- |
-| 1 | 전구 | Explain | 설명 | 클릭한 주변 | 가리킨 부분이 무엇인지, 무슨 뜻인지 쉽게 설명합니다. |
-| 2 | 번역 | Translate | 번역 | 클릭한 주변 | 자연스러운 한국어로 번역합니다. 이미 한국어라면 영어로 번역합니다. |
-| 3 | 줄 목록 | Summary | 요약 | 화면 전체 | 화면 전체를 세 줄로 요약합니다. |
-| 4 | 체크 | Solve | 풀이 | 클릭한 주변 | 가리킨 문제의 답과 풀이 과정을 단계별로 알려 줍니다. |
-| 5 | 돋보기 | Review | 검토 | 클릭한 주변 | 글이나 코드에서 틀린 점, 고칠 점을 짚어 줍니다. 대신 고쳐 쓰지는 않습니다. |
-| 6 | 형광펜 | Highlight | 핵심 | 화면 전체 | 화면에서 가장 중요한 문장 3~5개에 형광펜을 칠하고, 왜 중요한지 한 줄씩 덧붙입니다. |
+| Key | Icon | Name | Area sent | What it does |
+| --- | --- | --- | --- | --- |
+| 1 | Light bulb | Explain | Around the click | Explains simply what the pointed part is and what it means. |
+| 2 | Translate | Translate | Around the click | Translates into natural English, or into Korean if it is already English. |
+| 3 | List | Summary | Full screen | Summarizes the whole screen in three lines. |
+| 4 | Check | Solve | Around the click | Gives the answer to the pointed problem with step-by-step working. |
+| 5 | Magnifier | Review | Around the click | Points out mistakes or things to fix in text or code, without rewriting it. |
+| 6 | Highlighter | Highlight | Full screen | Highlights the 3 to 5 most important sentences on screen, with one line on why each matters. |
 
-입력 바에 글을 쓴 채로 기능 버튼을 누르면, 그 글이 추가 요청으로 함께 전달됩니다. 예를 들어 "논문 맥락에서"라고 쓰고 **설명**을 누르면, 논문 맥락에 맞춘 설명을 받습니다.
+If you type something before clicking an action, it is sent along as an extra request. For example, type "in the context of this paper" and click **Explain** to get an explanation that fits the paper.
 
-### 슬래시 명령
+In Korean mode the default actions have Korean names and prompts (설명, 번역, 요약, 풀이, 검토, 핵심), and Translate goes into Korean.
 
-입력 바에 `/`를 치면 빠른 기능 목록이 뜹니다. 방향키로 고르고 `Tab`이나 `Enter`로 채운 뒤, 필요하면 추가 요청을 이어서 씁니다.
+### Slash commands
+
+Type `/` in the input bar to list the quick actions. Pick one with the arrow keys, fill it in with `Tab` or `Enter`, and add an extra request if you like.
 
 ```
-/번역
-/설명 고등학생도 알아듣게
-/풀이 답만 짧게
+/translate
+/explain like I'm in high school
+/solve just the answer
 ```
 
-영어 이름으로도 부를 수 있습니다. `/translate`는 `/번역`과 같고, `/tr`까지만 쳐도 목록에서 고를 수 있습니다. 설정에서 이름을 바꾸면 명령도 같이 바뀝니다.
+You only need the first letters: `/tr` is enough to pick Translate from the list. If you rename an action in Settings, its command changes too.
 
-### 파일 첨부
+### Attachments
 
-- 입력 바의 **파일**을 누르거나, 파일을 입력 바로 끌어다 놓습니다. 한 번에 5개, 파일당 30MB까지 보낼 수 있습니다.
-- 첨부한 파일 이름을 누르면 첨부에서 빠집니다.
-- AI가 읽을 수 있는 파일(PDF, 이미지, 텍스트, 코드 등)이 잘 맞습니다. 한글(.hwp)이나 워드(.docx)처럼 읽기 어려운 형식은 PDF로 바꿔서 보내세요.
+- Click **File** in the input bar, or drag files onto it. Up to 5 files at a time, 30 MB each.
+- Click an attached file's name to remove it.
+- Files the AI can read (PDF, images, text, code) work best. For formats that are hard to read, such as .hwp or .docx, convert to PDF first.
 
-### 말로 묻고 듣기
+### Speak and listen
 
-- **말로 묻기**: 입력 바의 **음성**을 누르면 윈도우 음성 입력(`Win+H`)이 열립니다. 말한 내용이 입력칸에 써지면 `Enter`를 누릅니다. 처음 쓸 때는 윈도우 설정에서 음성 입력을 허용해야 할 수 있습니다.
-- **답 듣기**: 답변 위에 마우스를 올리고 **듣기**를 누르면 읽어 줍니다. 한 번 더 누르면 멈춥니다. 설정에서 *답변이 끝나면 소리 내어 읽기*를 켜면 매번 자동으로 읽어 줍니다.
+- **Ask by voice**: click **Voice** in the input bar to open Windows voice typing (`Win+H`). When your words appear in the box, press `Enter`. The first time, you may need to allow voice typing in Windows settings.
+- **Listen to answers**: hover over an answer and click **Listen**. Click again to stop. Turn on *Read answers aloud when they finish* in Settings to hear every answer automatically.
 
-### 형광펜
+### Highlights
 
-- **근거 표시**: 화면 속 글에 대해 물으면, 답의 근거가 된 문장에 형광펜이 칠해집니다. 화면 글에서 나온 답이 아니면 칠하지 않습니다.
-- **핵심 문장**: + 메뉴의 **Highlight**(6번)나 `/highlight`로 화면의 핵심 문장을 골라 칠합니다.
-- **어느 답의 형광펜인지**: 답변 위에 마우스를 올리면 그 답의 형광펜이 진해집니다.
-- **켜고 끄기**: 답변 위에 마우스를 올리고 **형광펜 끄기**를 누르면 숨깁니다. 설정에서 기능 전체를 끌 수도 있습니다.
-- **스크롤하면**: 형광펜은 질문한 순간의 화면 위치에 칠해집니다. 그 아래 화면이 바뀌면(스크롤, 창 전환 등) Stannum이 알아채고 형광펜을 숨긴 뒤, 답변 아래에 **다시 찾기**를 띄웁니다. 누르면 AI를 다시 부르지 않고 지금 화면에서 같은 문장을 글자로 찾아 다시 칠합니다.
+- **Sources**: when you ask about text on your screen, the sentences the answer is based on get highlighted. Answers that do not come from on-screen text are not highlighted.
+- **Key sentences**: the **Highlight** action (key 6) or `/highlight` marks the key sentences on screen.
+- **Which answer**: hover over an answer to darken its highlights.
+- **Show or hide**: hover over an answer and click **Unhighlight** to hide them. You can turn the feature off entirely in Settings.
+- **When you scroll**: highlights are drawn where the text was when you asked. If the screen underneath changes (scrolling, switching windows), Stannum notices, hides the highlights and shows **Find again** below the answer. Clicking it finds the same sentences on the current screen by text, without asking the AI again.
 
-### 답변 다루기
+### Working with answers
 
-- **평소**: 답변은 배경 없이 글자만 떠 있어서 아래 화면을 가리지 않습니다.
-- **마우스를 올리면**: 읽기 편하게 흰 배경이 깔리고, 오른쪽 위에 **듣기**, **복사**, **닫기**, 아래에 **이어서 질문하세요** 칸이 나타납니다.
-- **옮기기**: 답변의 제목 줄을 잡고 끌면 옮겨집니다. 옮겨도 원래 가리킨 지점과 선으로 이어져 있습니다.
-- **모두 지우기**: 트레이의 ※ 아이콘을 우클릭하고 **주석 모두 지우기**를 누릅니다.
+- **Normally**: answers float as text with no background, so they do not cover the screen.
+- **On hover**: a white background appears for easier reading, with **Listen**, **Copy** and **Close** at the top right and a follow-up box at the bottom.
+- **Move**: drag an answer by its title line. It stays connected to the point you clicked.
+- **Clear all**: right-click the ※ icon in the tray and choose **Clear all notes**.
 
-## 설정
+## Settings
 
-트레이의 ※ 아이콘을 클릭하면 설정 창이 열립니다. 바꾼 뒤에는 아래쪽 **저장**을 눌러야 적용됩니다.
+Click the ※ icon in the tray to open Settings. Click **Save** at the bottom to apply changes.
 
-| 항목 | 설명 |
+| Setting | Description |
 | --- | --- |
-| **AI** | 질문을 받을 기본 AI를 고릅니다. 각 칸 아래에 연결 상태가 표시됩니다. |
-| **연결 방식** | AI마다 **구독 계정**(설치한 명령줄 도구로 로그인)과 **API 키** 중에서 고릅니다. |
-| **API 키** | API 키 방식일 때 키를 넣거나 지웁니다. 키는 이 컴퓨터에만 윈도우 암호화로 잠가서 저장하고, 화면에 다시 보여 주지 않습니다. |
-| **모델** | 고른 AI가 쓸 모델을 목록에서 고릅니다. 기본값, 빠름, 균형, 깊게 순서이고, 목록에 없는 모델은 "기타 (직접 입력)"으로 넣을 수 있습니다. AI와 연결 방식마다 따로 기억합니다. |
-| **실행 경로** | 구독 계정 방식에서 접혀 있는 칸입니다. 고른 AI 도구를 다른 곳에 설치했다면 실행 파일의 전체 경로를 넣습니다. |
-| **단축키** | 입력칸을 누른 뒤 원하는 키 조합을 직접 누릅니다. 다른 프로그램과 겹치지 않도록 Ctrl이나 Alt를 함께 써야 합니다. |
-| **글꼴** | Orbit(미래적인 느낌), Pretendard(깔끔한 느낌), 맑은 고딕(윈도우 기본) 중에서 고릅니다. |
-| **직접 쓴 질문을 보낼 범위** | 빠른 기능이 아닌 직접 쓴 질문에 기본으로 보낼 범위입니다. 클릭한 주변 또는 화면 전체 중에서 고르고, 입력 바에서 질문마다 바꿀 수도 있습니다. |
-| **웹 검색 허용** | 켜 두면 필요할 때 AI가 웹 검색을 씁니다. 검색하는 동안 답변 자리에 "웹에서 찾고 있습니다"가 뜹니다. |
-| **소리 내어 읽기** | 켜 두면 답변이 끝날 때마다 자동으로 읽어 줍니다. |
-| **형광펜 칠하기** | 답의 근거가 된 화면 속 문장에 형광펜을 칠합니다. 끄면 글자 인식도 하지 않아 답이 1~3초 빨라집니다. |
-| **윈도우와 함께 켜기** | 컴퓨터를 켜면 Stannum도 트레이에 자동으로 켜집니다. 설치판에서만 동작합니다. |
-| **주변 캡처 크기** | "클릭한 주변" 기능이 클릭한 곳을 가운데 두고 잘라 보내는 크기입니다. 기본값은 900×560입니다. |
-| **빠른 기능** | + 메뉴의 버튼을 추가, 수정, 삭제하고 순서를 바꿉니다. |
+| **Language** | Language for the app and for AI answers: English or 한국어. If you never edited the quick actions, their names and prompts switch too. |
+| **Hotkey** | Click the box, then press the combination you want. Include Ctrl or Alt so it does not clash with other programs. |
+| **AI** | The default AI for questions. Each card shows its connection status. |
+| **Connection** | For each AI, choose **Subscription** (sign in through its command-line tool) or **API key**. |
+| **API key** | With the API key connection, add or remove the key. It is stored only on this computer, locked with Windows encryption, and never shown again. |
+| **Model** | Pick the model from the list: default, fast, balanced, thorough. Models not in the list can be entered with "Other (type a name)". Remembered separately for each AI and connection. |
+| **Program path** | A collapsed field for the subscription connection. If you installed the AI tool somewhere else, enter the full path to its program. |
+| **Font** | Orbit (futuristic), Pretendard (clean) or the system font. |
+| **Area for typed questions** | How much of the screen typed questions send by default: around the click or the full screen. You can also switch per question in the input bar. |
+| **Allow web search** | Lets the AI search the web when needed. While it searches, the answer shows "Searching the web". |
+| **Highlight sources** | Highlights the on-screen sentences an answer is based on. Turning it off also skips text recognition, making answers 1 to 3 seconds faster. |
+| **Read aloud** | Reads every answer aloud when it finishes. |
+| **Start with Windows** | Starts Stannum in the tray when you turn on your computer. Installed version only. |
+| **Capture size around the click** | How much the "around the click" area crops, centered on your click. Default 900×560. |
+| **Quick actions** | Add, edit, delete and reorder the + menu actions. |
 
-### 나만의 빠른 기능 만들기
+### Make your own quick actions
 
-빠른 기능은 결국 **미리 저장해 둔 요청**입니다. 무엇을 넣느냐에 따라 Stannum의 용도가 바뀝니다.
+A quick action is really **a saved request**. What you put in decides what Stannum is for.
 
-- **이름**: `/이름` 명령으로 쓰입니다. 네 글자 이내로 씁니다.
-- **아이콘**: + 메뉴 원 안에 들어갈 그림입니다. 전구, 번역, 그래프, 코드 등 13가지 중에서 고릅니다.
-- **영어 이름**: 원에 마우스를 올렸을 때 뜨고, `/영어이름` 명령으로도 쓰입니다. 열 글자 이내로 씁니다.
-- **캡처 범위**: *클릭한 주변*은 가리킨 곳 근처만, *화면 전체*는 모니터 전체를 보냅니다.
-- **요청**: 버튼을 눌렀을 때 Claude에게 보낼 문장입니다.
+- **Name**: shown on the answer and used as the `/name` command. Up to 12 characters.
+- **Menu label**: shown when you hover the circle, and also works as a `/command`. Up to 12 characters.
+- **Icon**: the picture inside the + menu circle, chosen from 13 such as light bulb, translate, chart and code.
+- **Area**: *Around click* sends only the area near the point; *Full screen* sends the whole monitor.
+- **Request**: the text sent to the AI when you click the button.
 
-몇 가지 예시입니다.
+Some ideas:
 
-| 이름 | 영어 이름 | 범위 | 요청 |
-| --- | --- | --- | --- |
-| 인용 | Cite | 클릭한 주변 | 가리킨 인용 표시가 왜 여기에 쓰였는지, 이 문장에서 어떤 근거 역할을 하는지 설명해 주세요. |
-| 그림 | Figure | 클릭한 주변 | 가리킨 그림이나 그래프가 무엇을 보여 주는지, 축과 핵심 경향을 중심으로 설명해 주세요. |
-| 에러 | Error | 클릭한 주변 | 가리킨 오류 메시지의 원인과 해결 방법을 알려 주세요. |
-| 단어 | Word | 클릭한 주변 | 가리킨 단어의 뜻, 발음, 예문을 알려 주세요. |
-| 정리 | Notes | 화면 전체 | 화면의 내용을 공부용 노트처럼 핵심 개념 위주로 정리해 주세요. |
+| Name | Area | Request |
+| --- | --- | --- |
+| Cite | Around click | Explain why this citation is used here and what evidence it provides for the sentence. |
+| Figure | Around click | Explain what this figure or chart shows, focusing on the axes and the main trend. |
+| Error | Around click | Tell me the cause of this error message and how to fix it. |
+| Word | Around click | Give the meaning, pronunciation and an example sentence for this word. |
+| Notes | Full screen | Turn what is on screen into study notes focused on the key concepts. |
 
-## 동작 방식
+## How it works
 
 ```
-Alt+Q ─▶ 현재 모니터 캡처 ─▶ 클릭 지점 선택 ─▶ 주변을 잘라 PNG로 저장
-                                                     │
-      화면에 실시간 표시 ◀─ 답변 스트리밍 ◀─ 고른 AI 도구 (claude / codex / agy)
+Alt+Q ─▶ capture the current monitor ─▶ pick a point ─▶ crop around it and save a PNG
+                                                              │
+        shown live on screen ◀─ answer streams ◀─ chosen AI (claude / codex / agy / API)
 ```
 
-1. 단축키를 누르는 순간 마우스가 있는 모니터를 캡처합니다.
-2. 클릭한 지점을 기준으로 이미지를 잘라 임시 폴더(`%TEMP%\stannum`)에 저장합니다.
-3. 형광펜이 켜져 있으면 윈도우 기본 글자 인식(Windows.Media.Ocr, `ocr.ps1`)으로 이미지 속 글자와 위치를 줄 단위로 읽고 번호를 붙입니다.
-4. 이미지 경로, 클릭 좌표, 번호 붙인 글자 목록, 요청을 고른 AI 도구(`claude -p`, `codex exec`, `agy`)에 전달합니다. 질문은 명령줄 인자가 아니라 표준 입력으로만 넘깁니다.
-5. AI가 이미지를 읽고 답을 만드는 대로 화면에 흘려 보여 줍니다. 답 끝에 근거 줄 번호(`<<근거: 3, 7>>`)가 오면 화면에서는 떼어 내고, 그 번호 줄의 실제 위치에 형광펜을 칠합니다. AI는 번호만 고르고 위치는 글자 인식 결과를 그대로 쓰기 때문에, 엉뚱한 곳에 칠해지지 않습니다.
-6. 이어서 질문하면 `--resume`으로 같은 대화를 이어 갑니다.
-7. 형광펜이 떠 있는 동안 1.5초마다 형광펜 아래 화면을 살피고, 바뀌면 형광펜을 숨깁니다.
+1. When you press the hotkey, Stannum captures the monitor your mouse is on.
+2. It crops the image around the point you click and saves it to a temp folder (`%TEMP%\stannum`).
+3. If highlighting is on, Windows' built-in text recognition (Windows.Media.Ocr, `ocr.ps1`) reads the text and its position line by line, and numbers each line.
+4. The image, click position, numbered text and your request go to the chosen AI (`claude -p`, `codex exec`, `agy`, or the company's API). The question is passed only through standard input, never as a command-line argument.
+5. The answer streams onto the screen as the AI writes it. If it ends with source line numbers (`<<source: 3, 7>>`, or `<<근거: 3, 7>>` in Korean mode), Stannum removes them from view and highlights those lines at their real positions. The AI only picks numbers and the positions come straight from text recognition, so highlights never land in the wrong place.
+6. Follow-up questions continue the same conversation with the AI that answered first.
+7. While highlights are visible, Stannum checks the screen under them every 1.5 seconds and hides them if it changed.
 
-AI 도구에는 읽기 권한만 줍니다. Claude Code는 파일 읽기(`Read`)와 허용했을 때의 웹 검색(`WebSearch`, `WebFetch`)만, Codex CLI는 읽기 전용 샌드박스(`--sandbox read-only`), Antigravity CLI는 계획 모드(`--mode plan`)로 실행합니다. 그래서 Stannum을 통해서는 파일을 고치지 않습니다. 이어서 묻는 질문은 처음 답한 AI가 같은 대화로 이어 받습니다. 첨부한 파일도 원본이 아니라 임시 폴더로 복사한 사본을 읽습니다.
+AI tools only get read access. Claude Code can only read files (`Read`) and, if allowed, search the web (`WebSearch`, `WebFetch`); Codex CLI runs in a read-only sandbox (`--sandbox read-only`); Antigravity CLI runs in plan mode (`--mode plan`). So nothing is changed on your computer through Stannum. Attachments are read from copies in the temp folder, not the originals.
 
-주석을 띄우는 창은 지점을 고를 때만 화면 전체를 덮고, 그 뒤에는 주석이 있는 영역만 덮습니다. 화면 전체를 덮는 창이 계속 떠 있으면 크롬 같은 브라우저가 자기 창이 가려졌다고 판단해 영상 재생과 화면 갱신을 멈추기 때문입니다. 주석을 모두 닫으면 창도 사라집니다.
+The note window covers the whole screen only while you pick a point; after that it covers just the area with notes. A window that stays over the whole screen makes browsers like Chrome think they are hidden, and they stop playing video and repainting. When you close all notes, the window disappears.
 
-## 개인정보와 사용량
+## Privacy and usage
 
-- 질문할 때 **캡처한 화면 이미지가 고른 AI 회사(Anthropic, OpenAI, Google)로 전송**됩니다. 비밀번호, 개인정보, 회사 기밀이 보이는 화면에서는 주의하세요.
-- 캡처 파일과 첨부 파일 사본은 `%TEMP%\stannum`에 저장되고, 하루가 지나면 다음 실행 때 자동으로 지워집니다.
-- 음성 입력은 윈도우 기능을 쓰므로, 말한 내용은 윈도우 음성 인식 설정에 따라 처리됩니다.
-- 구독 계정 방식은 **본인 구독의 사용량에 포함**되고, API 키 방식은 **쓴 만큼 각 회사에 요금이 청구**됩니다. 키를 만든 곳에서 사용 한도를 정해 두면 안전합니다.
-- Stannum은 서버가 없습니다. 질문과 키는 내 컴퓨터에서 각 회사로 바로 갑니다.
-- 설정과 동작 기록은 `%APPDATA%\Stannum` 폴더의 `config.json`, `stannum-log.txt`에 저장됩니다. API 키는 `config.json` 안에 윈도우 암호화로 잠긴 상태로만 들어 있어서, 파일을 다른 컴퓨터로 옮겨도 풀 수 없습니다.
+- When you ask, **the captured screen image is sent to the AI company you chose (Anthropic, OpenAI or Google)**. Be careful with screens showing passwords, personal information or confidential work.
+- Captures and attachment copies are stored in `%TEMP%\stannum` and deleted on a later start once they are a day old.
+- Voice typing is a Windows feature, so what you say is handled according to your Windows speech settings.
+- The subscription connection **counts toward your plan's usage**; the API key connection **is billed by each company for what you use**. Setting a spending limit where you created the key is a good idea.
+- Stannum has no server. Questions and keys go straight from your computer to each company.
+- Settings and the log are stored in `%APPDATA%\Stannum` as `config.json` and `stannum-log.txt`. API keys are kept in `config.json` only in encrypted form, locked with Windows encryption, so they cannot be unlocked on another computer.
 
-## 문제 해결
+## Troubleshooting
 
 <details>
-<summary><b>시작 도우미의 설치하기가 실패합니다</b></summary>
+<summary><b>Install fails in the setup guide</b></summary>
 
-- 인터넷 연결을 확인하고 **다시 시도**를 누르세요.
-- 회사·학교 컴퓨터는 보안 정책 때문에 설치 스크립트가 막힐 수 있습니다. 이때는 **API 키로 연결**을 고르면 설치 없이 쓸 수 있습니다.
-- `%APPDATA%\Stannum\stannum-log.txt`에 자세한 내용이 남습니다.
+- Check your internet connection and click **Try again**.
+- Work or school computers may block install scripts by policy. In that case choose **Connect with an API key**, which needs no install.
+- Details are logged in `%APPDATA%\Stannum\stannum-log.txt`.
 </details>
 
 <details>
-<summary><b>연결 확인에서 "연결되지 않았습니다"가 나옵니다</b></summary>
+<summary><b>The connection check says "Not connected"</b></summary>
 
-대부분 로그인을 아직 마치지 않은 경우입니다. **로그인 창 열기**를 다시 누르고, 새 창에서 안내에 따라 브라우저 로그인을 끝까지 마친 뒤 확인하기를 누르세요.
+Usually the sign-in is not finished yet. Click **Open sign-in** again, finish signing in in the browser, then click **Check**.
 </details>
 
 <details>
-<summary><b>답변 대신 "... 응답을 읽지 못했습니다"라고 나옵니다</b></summary>
+<summary><b>The answer says "Could not read a response from …"</b></summary>
 
-- PowerShell에서 `claude --version`, `codex --version`, `agy --version` 중 쓰려는 도구가 되는지 확인하세요.
-- 그 도구를 한 번 직접 실행해서 로그인이 되어 있는지 확인하세요.
-- 다른 경로에 설치했다면 설정의 **실행 경로**에 실행 파일의 전체 경로를 넣으세요.
-- Gemini에서 "This client is no longer supported"가 나오면 예전 Gemini CLI가 불린 것입니다. Antigravity CLI(`agy`)를 설치하세요.
-- `%APPDATA%\Stannum\stannum-log.txt`에 자세한 오류가 남습니다.
+- In PowerShell, check that the tool you use works: `claude --version`, `codex --version` or `agy --version`.
+- Run that tool once by itself and make sure you are signed in.
+- If you installed it somewhere else, enter the full path to its program in Settings → **Program path**.
+- If Gemini says "This client is no longer supported", the old Gemini CLI was used. Install Antigravity CLI (`agy`).
+- Details are logged in `%APPDATA%\Stannum\stannum-log.txt`.
 </details>
 
 <details>
-<summary><b>단축키를 눌러도 반응이 없습니다</b></summary>
+<summary><b>Nothing happens when I press the hotkey</b></summary>
 
-다른 프로그램이 같은 단축키를 쓰고 있을 수 있습니다. 설정에서 다른 조합으로 바꿔 보세요. 등록에 실패하면 Stannum이 시작할 때 설정 창을 자동으로 엽니다.
+Another program may be using the same hotkey. Pick a different combination in Settings. If registration fails, Stannum opens Settings when it starts.
 </details>
 
 <details>
-<summary><b>답이 늦게 옵니다</b></summary>
+<summary><b>Answers are slow</b></summary>
 
-질문마다 AI 도구를 새로 실행하므로 첫 글자까지 몇 초가 걸립니다. 설정의 **모델**에서 "빠름" 모델을 고르면 빨라집니다. Codex CLI는 답을 다 만든 뒤 한 번에 보여 줍니다.
+Stannum starts the AI tool fresh for each question, so the first words take a few seconds. Choosing a "fast" model in Settings → **Model** helps. Codex CLI shows its answer all at once when it is done.
 </details>
 
 <details>
-<summary><b>캡처가 검게 나옵니다</b></summary>
+<summary><b>The capture is black</b></summary>
 
-넷플릭스 같은 저작권 보호(DRM) 영상은 윈도우가 캡처를 막아서 검게 찍힙니다. 정상 동작입니다.
+Copy-protected (DRM) video such as Netflix is blocked from capture by Windows and shows up black. This is expected.
 </details>
 
 <details>
-<summary><b>형광펜이 칠해지지 않습니다</b></summary>
+<summary><b>Nothing gets highlighted</b></summary>
 
-- 답이 화면 속 글이 아니라 그림이나 일반 지식에서 나왔다면 칠하지 않습니다.
-- 글자 인식은 윈도우에 설치된 언어(설정 → 시간 및 언어 → 언어)를 씁니다. 한국어나 영어가 설치되어 있어야 합니다.
-- 아주 작은 글씨, 수식, 손글씨는 인식이 틀릴 수 있습니다.
-- `stannum-log.txt`에 `OCR 실패`가 남았다면 그 내용을 확인하세요.
+- Answers based on pictures or general knowledge rather than on-screen text are not highlighted.
+- Text recognition uses the languages installed in Windows (Settings → Time & language → Language). English or Korean must be installed.
+- Very small text, formulas and handwriting may be misread.
+- If `stannum-log.txt` shows `OCR failed`, check the details there.
 </details>
 
 <details>
-<summary><b>음성을 눌러도 음성 입력이 뜨지 않습니다</b></summary>
+<summary><b>Voice typing does not open</b></summary>
 
-윈도우 설정 → 시간 및 언어 → 음성에서 음성 입력이 켜져 있는지 확인하세요. 키보드에서 `Win+H`를 직접 눌러 음성 입력이 뜨는지도 확인해 보세요.
+Check that voice typing is on in Windows Settings → Time & language → Speech. Also try pressing `Win+H` yourself to see whether it opens.
 </details>
 
 <details>
-<summary><b>Stannum을 끄고 싶습니다</b></summary>
+<summary><b>How do I quit Stannum?</b></summary>
 
-설정 창 왼쪽 아래의 **Stannum 끄기**를 누르거나, 트레이의 ※ 아이콘을 우클릭해서 **종료**를 누릅니다.
+Click **Quit Stannum** at the bottom left of Settings, or right-click the ※ icon in the tray and choose **Quit**.
 </details>
 
-## 파일 구성
+## Files
 
-| 파일 | 역할 |
+| File | Role |
 | --- | --- |
-| `main.js` | 단축키 등록, 화면 캡처와 자르기, 질문 만들기, 설정 저장 |
-| `agents.js` | Claude Code, Codex CLI, Antigravity CLI를 설치·실행하고 각 도구의 출력을 읽는 부분 |
-| `apiAgents.js` | API 키로 Anthropic, OpenAI, Google API를 직접 부르는 부분 |
-| `setup.html` · `setup.css` · `setup.js` | 처음 켤 때 뜨는 시작 도우미 |
-| `overlay.html` · `overlay.css` · `overlay.js` | 화면 전체를 덮는 투명 창. 지점 고르기, 입력 바, + 메뉴, 답변 주석 |
-| `settings.html` · `settings.css` · `settings.js` | 설정 창 |
-| `preload.js` · `setup-preload.js` | 화면과 메인 프로세스를 잇는 통로 |
-| `ocr.ps1` | 윈도우 기본 글자 인식으로 이미지 속 글자와 위치를 읽는 스크립트 |
-| `fonts/` | Orbit, Pretendard 글꼴 (SIL Open Font License) |
-| `.github/workflows/release.yml` | 태그를 올리면 설치 파일을 만들어 Releases에 올리는 자동화 |
-| `start.bat` | (개발용) 소스에서 설치와 실행을 한 번에 해 주는 파일 |
-| `make-shortcut.bat` | 바탕화면과 시작 메뉴에 검은 창 없이 켜지는 바로가기를 만드는 파일 |
+| `main.js` | Hotkey, screen capture and cropping, building the request, settings |
+| `i18n.js` | Every piece of text the app shows (English and Korean) and the instructions sent to the AI |
+| `agents.js` | Installing and running Claude Code, Codex CLI and Antigravity CLI, and reading their output |
+| `apiAgents.js` | Calling the Anthropic, OpenAI and Google APIs directly with an API key |
+| `setup.html` · `setup.css` · `setup.js` | The setup guide shown on first launch |
+| `overlay.html` · `overlay.css` · `overlay.js` | The transparent window over the screen: picking a point, the input bar, the + menu, answer notes |
+| `settings.html` · `settings.css` · `settings.js` | The settings window |
+| `preload.js` · `setup-preload.js` | The bridge between the windows and the main process |
+| `ocr.ps1` | Reads text and its position from an image with Windows' built-in text recognition |
+| `fonts/` | Orbit and Pretendard fonts (SIL Open Font License) |
+| `.github/workflows/release.yml` | Builds the installer and publishes it to Releases on a tag or manual run |
+| `start.bat` | (Development) installs and runs from source in one step |
+| `make-shortcut.bat` | (Development) creates desktop and Start menu shortcuts that start without a console window |
 
-## 앞으로 할 일
+## Roadmap
 
-- [x] 근거·핵심 문장 형광펜 (글자 인식 + AI는 줄 번호만 고르기)
-- [ ] 글자가 아닌 곳(그림, 그래프)에 화살표나 동그라미 그리기
-- [x] 한 번에 설치되는 설치 파일(.exe)과 시작 도우미
-- [x] 윈도우를 켤 때 자동으로 실행하는 옵션
-- [x] API 키로 연결하기
-- [ ] macOS 지원
-- [x] Claude, GPT, Gemini 중에서 AI 고르기
+- [x] Highlight sources and key sentences (text recognition, with the AI picking only line numbers)
+- [ ] Draw arrows or circles on non-text areas (pictures, charts)
+- [x] One-click installer (.exe) and setup guide
+- [x] Start with Windows
+- [x] Connect with an API key
+- [x] Choose between Claude, GPT and Gemini
+- [x] English and Korean
+- [ ] macOS support
 
-## 라이선스
+## License
 
-- 코드: [MIT License](LICENSE)
-- 글꼴: [Orbit](fonts/orbit/LICENSE.txt), [Pretendard](fonts/Pretendard-LICENSE.txt) — 둘 다 SIL Open Font License 1.1
+- Code: [MIT License](LICENSE)
+- Fonts: [Orbit](fonts/orbit/LICENSE.txt), [Pretendard](fonts/Pretendard-LICENSE.txt) — both under the SIL Open Font License 1.1

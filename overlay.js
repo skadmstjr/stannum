@@ -1,10 +1,10 @@
-// Stannum — 오버레이 화면
+// Stannum — overlay
 //
-// 좌표계: 모든 주석은 "모니터 기준 좌표(stage 좌표)"로 배치한다.
-// 지점을 고를 때만 창이 모니터 전체를 덮고, 그 뒤에는 주석이 있는 영역만큼 창을 줄인다.
-// 창이 화면 전체를 덮고 있으면 크롬 같은 브라우저가 자기 창이 가려졌다고 보고
-// 화면 갱신(영상 재생 등)을 멈추기 때문이다. 창이 줄어든 만큼 #stage를 반대로 밀어서
-// 주석은 원래 자리에 그대로 보이게 한다.
+// Coordinates: every note is placed in monitor coordinates (stage coordinates).
+// The window covers the whole monitor only while picking a point; after that it shrinks to the notes' area.
+// A window covering the whole screen makes browsers like Chrome think they are hidden,
+// and they stop repainting (videos freeze). When the window shrinks, #stage is shifted the other way
+// so the notes stay where they were.
 
 const api = window.stannum;
 const stage = document.getElementById('stage');
@@ -28,8 +28,9 @@ const state = {
 let annSeq = 0;
 
 const SCREEN = { w: window.screen.width, h: window.screen.height };
-const OFF = { x: 0, y: 0 }; // 지금 창이 모니터의 어디서부터 시작하는지
-let region = null;          // null이면 창이 모니터 전체(또는 숨김)
+const T = (key, vars) => I18N.t(key, vars);
+const OFF = { x: 0, y: 0 }; // where the window currently starts on the monitor
+let region = null;          // null: the window covers the whole monitor (or is hidden)
 
 function applyOffset() {
   stage.style.left = `${-OFF.x}px`;
@@ -39,14 +40,14 @@ function applyOffset() {
 }
 applyOffset();
 
-// 화면 좌표 ↔ stage 좌표
+// window coordinates ↔ stage coordinates
 const toStage = (cx, cy) => ({ x: cx + OFF.x, y: cy + OFF.y });
 function rectOf(node) {
   const r = node.getBoundingClientRect();
   return { left: r.left + OFF.x, top: r.top + OFF.y, right: r.right + OFF.x, bottom: r.bottom + OFF.y, width: r.width, height: r.height };
 }
 
-// ---------- 창 크기 조절 ----------
+// ---------- Window size ----------
 const fullMode = () => state.picking || state.composer || state.dragging;
 
 async function useFullScreen() {
@@ -63,7 +64,7 @@ function scheduleRegion() {
   regionTimer = setTimeout(fitRegion, 120);
 }
 
-// 주석들이 차지하는 영역만 덮도록 창을 줄인다. 답이 길어져도 창을 계속 바꾸지 않게 최대 높이만큼 미리 잡아 둔다
+// Shrink the window to the notes' area, reserving the maximum height so a growing answer does not keep resizing it
 async function fitRegion() {
   if (fullMode()) return;
   if (!state.annotations.size) {
@@ -102,10 +103,10 @@ async function fitRegion() {
   applyOffset();
 }
 
-// ---------- 클릭 통과 제어 ----------
-// 주석이 없는 곳은 클릭이 아래 앱으로 그대로 지나가고, 주석 위에서만 마우스를 받는다
+// ---------- Click-through ----------
+// Clicks outside notes pass through to the app below; the overlay takes the mouse only over notes
 let ignoring = true;
-api.setIgnore(true); // 새로고침된 직후에도 메인 프로세스와 상태를 맞춘다
+api.setIgnore(true); // keep in sync with the main process right after a reload
 function setInteractive(on) {
   if (ignoring === !on) return;
   ignoring = !on;
@@ -136,11 +137,11 @@ window.addEventListener('mouseup', () => {
   setTimeout(() => watchHighlights(ann), 300);
 });
 
-// 파일을 창에 떨어뜨렸을 때 그 파일을 열어 버리지 않도록 막는다
+// Do not open a file that is dropped on the window
 window.addEventListener('dragover', (e) => e.preventDefault());
 window.addEventListener('drop', (e) => e.preventDefault());
 
-// ---------- 유틸 ----------
+// ---------- Helpers ----------
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 
 function el(tag, cls) {
@@ -157,7 +158,7 @@ function toast(msg) {
   toastTimer = setTimeout(() => toastEl.classList.remove('on'), 2600);
 }
 
-// 가리킨 지점 옆에 붙이되, 화면 밖으로 나가면 반대쪽으로 넘긴다
+// Place next to the clicked point, flipping to the other side if it would go off screen
 function positionNear(card, x, y) {
   const w = card.offsetWidth;
   const h = card.offsetHeight;
@@ -179,7 +180,7 @@ function makeMarker(x, y) {
 
 const baseName = (p) => String(p).split(/[\\/]/).pop();
 
-// + 메뉴 원 안에 넣는 선 아이콘 (24×24, 선 굵기는 CSS에서 통일)
+// Line icons for the + menu circles (24×24, stroke width set in CSS)
 const ICONS = {
   explain: '<path d="M9 18h6M10 21h4"/><path d="M12 3a6 6 0 0 0-3.6 10.8c.6.5.9 1.2.9 2V16h5.4v-.2c0-.8.3-1.5.9-2A6 6 0 0 0 12 3z"/>',
   translate: '<path d="M4 5h8M8 3v2M6 5c0 4 2.5 7 6 8M10 5c-.5 3-2.5 6-6 8"/><path d="M13 21l4-9 4 9M14.5 18h5"/>',
@@ -202,7 +203,7 @@ const iconSvg = (name) => ICONS[name]
   : '';
 
 
-// ---------- 마크다운(최소) ----------
+// ---------- Markdown (minimal) ----------
 function esc(s) {
   return s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 }
@@ -259,24 +260,26 @@ function md(src) {
   return html;
 }
 
-// 소리로 읽을 때는 마크다운 기호를 뺀다
+// Strip markdown symbols before reading aloud
 function plain(src) {
   return String(src)
-    .replace(/```[\s\S]*?```/g, ' 코드 생략. ')
+    .replace(/```[\s\S]*?```/g, T('ov.codeSkipped'))
     .replace(/[`*#>]/g, '')
     .replace(/^\s*[-•]\s+/gm, '')
     .replace(/\s+\n/g, '\n');
 }
 
-// ---------- 소리로 읽기 ----------
+// ---------- Read aloud ----------
 let speakingAnn = null;
 function speak(ann, text) {
   stopSpeaking();
   const u = new SpeechSynthesisUtterance(plain(text));
   const voices = speechSynthesis.getVoices();
-  const ko = voices.find((v) => /^ko/i.test(v.lang));
-  if (ko && /[가-힣]/.test(text)) u.voice = ko;
-  u.lang = ko && /[가-힣]/.test(text) ? ko.lang : (u.lang || 'ko-KR');
+  // Use a Korean voice for answers with Korean text, otherwise an English voice
+  const korean = /[가-힣]/.test(text);
+  const voice = voices.find((v) => (korean ? /^ko/i : /^en/i).test(v.lang));
+  if (voice) u.voice = voice;
+  u.lang = voice ? voice.lang : korean ? 'ko-KR' : 'en-US';
   u.rate = 1.05;
   u.onend = () => { if (speakingAnn === ann) setSpeakLabel(ann, false); speakingAnn = null; };
   speakingAnn = ann;
@@ -290,11 +293,13 @@ function stopSpeaking() {
 }
 function setSpeakLabel(ann, on) {
   const b = ann.card.querySelector('.speak');
-  if (b) b.textContent = on ? '멈춤' : '듣기';
+  if (b) b.textContent = on ? T('ov.stop') : T('ov.listen');
 }
 
-// ---------- 지점 고르기 ----------
-api.onPickMode(({ presets, font, screen, autoSpeak, highlight, askScope, agent, agents }) => {
+// ---------- Picking a point ----------
+api.onPickMode(({ presets, font, screen, autoSpeak, highlight, askScope, agent, agents, language }) => {
+  I18N.setLang(language);
+  I18N.apply(document);
   state.presets = presets || [];
   state.agents = (agents || []).filter((a) => a.installed);
   if (!state.agents.length) state.agents = agents || [];
@@ -304,13 +309,13 @@ api.onPickMode(({ presets, font, screen, autoSpeak, highlight, askScope, agent, 
   state.highlight = highlight !== false;
   if (font) document.documentElement.dataset.font = font;
   if (screen) { SCREEN.w = screen.w; SCREEN.h = screen.h; }
-  // 메인이 창을 모니터 전체로 펼쳐 둔 상태다
+  // The main process has stretched the window over the whole monitor
   region = null;
   OFF.x = 0; OFF.y = 0;
   applyOffset();
   cancelComposer();
   state.picking = true;
-  ignoring = false; // 메인에서 이미 마우스를 받도록 바꿔 둠
+  ignoring = false; // the main process already turned mouse input on
   dim.classList.add('on');
   hint.classList.add('on');
 });
@@ -330,13 +335,14 @@ function placeComposer(x, y) {
   const marker = makeMarker(x, y);
   const card = el('div', 'composer interactive');
   card.innerHTML = '<div class="bar"><span class="sym">※</span>'
-    + '<input class="q" type="text" maxlength="2000" placeholder="질문하거나 /로 빠른 기능을 고르세요">'
-    + '<button class="tool scope" title="직접 쓴 질문을 보낼 때 클릭한 주변만 보낼지, 화면 전체를 보낼지 고릅니다. 빠른 기능은 각 기능의 범위를 따릅니다."></button>'
-    + '<button class="tool agent" title="이번 질문을 받을 AI입니다. 누를 때마다 설치된 AI로 바뀝니다."></button>'
-    + '<button class="tool attach" title="파일을 함께 보냅니다. 파일을 여기로 끌어다 놓아도 됩니다.">파일</button>'
-    + '<button class="tool voice" title="윈도우 음성 입력(Win+H)으로 말해서 입력합니다">음성</button>'
-    + '<button class="plus" title="빠른 기능">+</button></div>'
+    + '<input class="q" type="text" maxlength="2000" data-i18n-ph="ov.placeholder">'
+    + '<button class="tool scope" data-i18n-title="ov.scopeTip"></button>'
+    + '<button class="tool agent" data-i18n-title="ov.agentTip"></button>'
+    + '<button class="tool attach" data-i18n-title="ov.fileTip" data-i18n="ov.file"></button>'
+    + '<button class="tool voice" data-i18n-title="ov.voiceTip" data-i18n="ov.voice"></button>'
+    + '<button class="plus" data-i18n-title="ov.plusTip">+</button></div>'
     + '<div class="files"></div><div class="slash"></div>';
+  I18N.apply(card);
   root.append(card);
   positionNear(card, x, y);
 
@@ -345,10 +351,10 @@ function placeComposer(x, y) {
   state.composer = c;
   renderFiles();
 
-  // 범위 버튼: 누를 때마다 주변 ↔ 화면 전체
+  // Area button: toggles nearby ↔ full screen
   const scopeBtn = card.querySelector('.scope');
   const paintScope = () => {
-    scopeBtn.textContent = c.scope === 'screen' ? '화면 전체' : '주변만';
+    scopeBtn.textContent = c.scope === 'screen' ? T('ov.scopeScreen') : T('ov.scopeAround');
     scopeBtn.classList.toggle('on', c.scope === 'screen');
   };
   paintScope();
@@ -358,7 +364,7 @@ function placeComposer(x, y) {
     input.focus();
   });
 
-  // AI 버튼: 누를 때마다 설치된 AI 사이에서 바뀐다
+  // AI button: cycles through the connected AIs
   c.agent = state.agent;
   const agentBtn = card.querySelector('.agent');
   const paintAgent = () => {
@@ -435,7 +441,7 @@ function endPicking() {
   api.pickEnded();
 }
 
-// ---------- 첨부 파일 ----------
+// ---------- Attachments ----------
 const MAX_FILES = 5;
 function addFiles(paths) {
   const c = state.composer;
@@ -445,7 +451,7 @@ function addFiles(paths) {
   }
   if (c.files.length > MAX_FILES) {
     c.files = c.files.slice(0, MAX_FILES);
-    toast(`파일은 ${MAX_FILES}개까지 보낼 수 있습니다.`);
+    toast(T('ov.maxFiles', { n: MAX_FILES }));
   }
   renderFiles();
 }
@@ -457,7 +463,7 @@ function renderFiles() {
   for (const p of c.files) {
     const chip = el('button', 'file');
     chip.textContent = baseName(p);
-    chip.title = '누르면 첨부에서 뺍니다';
+    chip.title = T('ov.chipTip');
     chip.addEventListener('click', () => {
       c.files = c.files.filter((f) => f !== p);
       renderFiles();
@@ -467,7 +473,7 @@ function renderFiles() {
   }
 }
 
-// ---------- 슬래시 명령 ----------
+// ---------- Slash commands ----------
 function slashItems() {
   const c = state.composer;
   if (!c) return [];
@@ -486,7 +492,7 @@ function renderSlash() {
   items.forEach((p, i) => {
     const row = el('button', `cmd${i === c.slashIndex ? ' sel' : ''}`);
     const name = el('span', 'cmd-name');
-    name.textContent = p.symbol ? `/${p.name} · ${p.symbol}` : `/${p.name}`;
+    name.textContent = p.symbol && p.symbol !== p.name ? `/${p.name} · ${p.symbol}` : `/${p.name}`;
     const desc = el('span', 'cmd-desc');
     desc.textContent = p.prompt || '';
     row.append(name, desc);
@@ -501,7 +507,7 @@ function completeSlash(p) {
   c.input.focus();
 }
 
-// 입력칸 내용으로 보내기: "/번역 좀 더 자연스럽게" → 번역 기능 + 추가 요청
+// Send what is typed: "/translate more casual" → the Translate action plus an extra request
 function submitFromInput() {
   const c = state.composer;
   const v = c.input.value.trim();
@@ -509,14 +515,14 @@ function submitFromInput() {
   if (m) {
     const key = m[1].toLowerCase();
     const preset = state.presets.find((p) => p.name.toLowerCase() === key || (p.symbol || '').toLowerCase() === key);
-    if (!preset) { toast(`/${m[1]} 기능이 없습니다. +를 눌러 기능 목록을 확인하세요.`); return; }
+    if (!preset) { toast(T('ov.noAction', { name: m[1] })); return; }
     submit(preset.id, m[2].trim());
     return;
   }
   submit(null, v);
 }
 
-// ---------- + 메뉴 ----------
+// ---------- + menu ----------
 function toggleRadial() {
   const c = state.composer;
   if (!c) return;
@@ -534,14 +540,14 @@ function toggleRadial() {
   const cy = r.top + r.height / 2;
   const items = state.presets.length
     ? state.presets
-    : [{ id: '__settings', name: '설정', symbol: 'Settings', icon: 'settings' }];
+    : [{ id: '__settings', name: T('ov.settings'), symbol: T('ov.settings'), icon: 'settings' }];
   const n = items.length;
-  // 칸끼리 겹치지 않게 호를 따라 70px 간격을 두고, 개수가 많으면 반지름을 키운다
+  // Space circles 70px apart along the arc so they do not overlap; grow the radius when there are many
   const GAP = 62;
   const R = Math.max(96, (GAP * (n - 1)) / Math.PI);
-  const spread = n === 1 ? 0 : ((GAP * (n - 1)) / R) * (180 / Math.PI); // 펼칠 각도(도)
+  const spread = n === 1 ? 0 : ((GAP * (n - 1)) / R) * (180 / Math.PI); // spread angle (degrees)
 
-  // 오른쪽 공간이 없으면 아래, 아래도 없으면 위로 펼친다
+  // Open to the right; if there is no room, downward; otherwise upward
   let base = 0;
   if (cx + R + 34 > SCREEN.w) base = cy + R + 34 < SCREEN.h ? 90 : -90;
 
@@ -549,9 +555,9 @@ function toggleRadial() {
   items.forEach((p, i) => {
     const a = n === 1 ? 0 : -spread / 2 + (spread * i) / (n - 1);
     const rad = ((base + a) * Math.PI) / 180;
-    // 원 안에는 아이콘, 왼쪽 위 작은 숫자는 누르면 바로 실행되는 키, 마우스를 올리면 아래에 이름이 뜬다
+    // Icon inside the circle, a number key at the top left, and the label on hover
     const b = el('button', 'petal interactive');
-    if (Math.cos(rad) < -0.3) b.classList.add('left'); // 왼쪽으로 펼쳐진 원은 이름표도 왼쪽에
+    if (Math.cos(rad) < -0.3) b.classList.add('left'); // circles opened to the left get their label on the left
     const label = p.symbol || p.name;
     const svg = iconSvg(p.icon);
     b.innerHTML = svg || `<span class="initial"></span>`;
@@ -564,7 +570,7 @@ function toggleRadial() {
     const nm = el('span', 'nm');
     nm.textContent = label;
     b.append(nm);
-    b.setAttribute('aria-label', `${label} (${p.name})`);
+    b.setAttribute('aria-label', label === p.name ? label : `${label} (${p.name})`);
     b.style.left = `${cx + R * Math.cos(rad)}px`;
     b.style.top = `${cy + R * Math.sin(rad)}px`;
     b.style.animationDelay = `${i * 22}ms`;
@@ -579,7 +585,7 @@ function toggleRadial() {
   plus.classList.add('open');
 }
 
-// ---------- 질문 보내기 ----------
+// ---------- Sending a question ----------
 const streams = new Map(); // reqId → turn
 
 async function submit(presetId, question) {
@@ -594,10 +600,10 @@ async function submit(presetId, question) {
   if (c.radial) c.radial.remove();
   state.composer = null;
 
-  const fileNote = files.length ? `파일 ${files.length}개` : '';
+  const fileNote = files.length ? T('ov.files', { n: files.length }) : '';
   const agentLabel = state.agents.length > 1 ? ((state.agents.find((a) => a.id === agent) || {}).label || '') : '';
   const title = [agentLabel, question, fileNote].filter(Boolean).join(' · ');
-  const ann = createNote(x, y, marker, preset ? preset.name : '질문', title);
+  const ann = createNote(x, y, marker, preset ? preset.name : T('ov.question'), title);
   endPicking();
   const turn = startTurn(ann);
   const res = await api.ask({ x, y, presetId: presetId || null, question, files, scope, agent, reqId: turn.reqId });
@@ -607,10 +613,11 @@ async function submit(presetId, question) {
 function createNote(x, y, marker, tag, title) {
   const note = el('div', 'note interactive');
   note.innerHTML = '<div class="head"><span class="tag"></span><span class="title"></span>'
-    + '<span class="acts"><button class="mark-toggle" hidden>형광펜</button><button class="speak">듣기</button><button class="copy">복사</button><button class="close">닫기</button></span></div>'
+    + '<span class="acts"><button class="mark-toggle" hidden data-i18n="ov.highlight"></button><button class="speak" data-i18n="ov.listen"></button><button class="copy" data-i18n="ov.copy"></button><button class="close" data-i18n="ov.close"></button></span></div>'
     + '<div class="body"></div>'
-    + '<div class="hlbar" hidden><span class="hlmsg"></span><button class="refind">다시 찾기</button></div>'
-    + '<form class="follow"><input type="text" maxlength="2000" placeholder="이어서 질문하세요" disabled></form>';
+    + '<div class="hlbar" hidden><span class="hlmsg"></span><button class="refind" data-i18n="ov.refind"></button></div>'
+    + '<form class="follow"><input type="text" maxlength="2000" data-i18n-ph="ov.follow" disabled></form>';
+  I18N.apply(note);
   note.querySelector('.tag').textContent = `※ ${tag}`;
   note.querySelector('.title').textContent = title;
   root.append(note);
@@ -625,7 +632,7 @@ function createNote(x, y, marker, tag, title) {
   state.annotations.add(ann);
   placeNote(ann);
 
-  // 주석에 마우스를 올리면 그 주석의 형광펜이 진해져서 어느 답의 근거인지 보인다
+  // Hovering a note darkens its highlights so you can see which answer they belong to
   note.addEventListener('mouseenter', () => ann.hlEls.forEach((h) => h.classList.add('focus')));
   note.addEventListener('mouseleave', () => ann.hlEls.forEach((h) => h.classList.remove('focus')));
   note.querySelector('.mark-toggle').addEventListener('click', () => {
@@ -638,8 +645,8 @@ function createNote(x, y, marker, tag, title) {
     if (!ann.lastText) return;
     api.copy(ann.lastText);
     const b = e.currentTarget;
-    b.textContent = '복사됨';
-    setTimeout(() => { b.textContent = '복사'; }, 1400);
+    b.textContent = T('ov.copied');
+    setTimeout(() => { b.textContent = T('ov.copy'); }, 1400);
   });
   note.querySelector('.speak').addEventListener('click', () => {
     if (speakingAnn === ann) { stopSpeaking(); return; }
@@ -652,7 +659,7 @@ function createNote(x, y, marker, tag, title) {
     const p = toStage(e.clientX, e.clientY);
     state.dragging = { ann, dx: p.x - r.left, dy: p.y - r.top };
     note.classList.add('dragging');
-    // 옮기는 동안에는 화면 어디로든 끌 수 있게 창을 잠시 넓힌다
+    // While dragging, widen the window so the note can go anywhere
     useFullScreen();
   });
 
@@ -675,7 +682,7 @@ function createNote(x, y, marker, tag, title) {
   return ann;
 }
 
-// 가리킨 지점에서 오른쪽 위로 선을 뻗고 그 끝에 주석을 단다. 자리가 없으면 왼쪽으로 넘긴다
+// Draw a line up and to the right from the point and place the note at its end; flip left if there is no room
 function placeNote(ann) {
   const note = ann.card;
   const w = note.offsetWidth;
@@ -699,7 +706,7 @@ function keepInView(card) {
   return false;
 }
 
-// ---------- 답이 흘러나오게 보여 주기 ----------
+// ---------- Streaming the answer ----------
 function startTurn(ann) {
   const div = el('div', 'answer');
   ann.body.append(div);
@@ -725,7 +732,7 @@ api.onStream(({ reqId, delta, reset, status }) => {
 
 function finishTurn(ann, turn, res) {
   streams.delete(turn.reqId);
-  if (!state.annotations.has(ann)) return; // 기다리는 사이 닫은 경우
+  if (!state.annotations.has(ann)) return; // closed while waiting
   if (res && !res.error) {
     turn.target = res.text || '';
     turn.shown = Math.min(turn.shown, turn.target.length);
@@ -738,7 +745,7 @@ function finishTurn(ann, turn, res) {
       showHighlights(ann);
     }
   } else {
-    turn.error = (res && res.error) || '알 수 없는 오류가 발생했습니다.';
+    turn.error = (res && res.error) || T('ov.unknownError');
   }
   turn.done = true;
   tick();
@@ -757,11 +764,11 @@ function renderTurn(turn) {
   const streaming = !turn.done || turn.shown < turn.target.length;
   if (!turn.target && streaming) {
     div.innerHTML = '<div class="wait"><span class="msg"></span><span class="caret"></span></div>';
-    div.querySelector('.msg').textContent = turn.status || '화면을 읽고 있습니다';
+    div.querySelector('.msg').textContent = turn.status || T('status.reading');
     return;
   }
   let visible = turn.target.slice(0, turn.shown);
-  const tag = visible.indexOf('<<'); // 답 끝의 <<근거: …>>는 형광펜용이라 화면에 보이지 않게 한다
+  const tag = visible.indexOf('<<'); // the trailing <<source: …>> tag is for highlighting, so hide it
   if (tag >= 0) visible = visible.slice(0, tag).replace(/\s+$/, '');
   const text = visible + (streaming ? CARET : '');
   div.innerHTML = md(text).replace(CARET, '<span class="caret"></span>');
@@ -781,7 +788,7 @@ function step() {
     if (!turn || turn.finished) continue;
     const remaining = turn.target.length - turn.shown;
     if (remaining > 0) {
-      // 밀린 글자가 많으면 빨리, 적으면 한 글자씩 — 받은 만큼 좌르륵 따라잡는다
+      // Catch up fast when far behind, one character at a time when close
       turn.shown += Math.max(1, Math.ceil(remaining / 14));
       more = true;
     }
@@ -798,18 +805,18 @@ function step() {
   if (more) tick();
 }
 
-// 지점에서 주석 머리글 밑줄까지 꺾인 선으로 잇는다
+// Connect the point to the note's header underline with a bent line
 function updateLink(ann) {
   const r = rectOf(ann.card);
   const head = rectOf(ann.card.querySelector('.head'));
   const flip = ann.card.classList.contains('flip');
-  const ax = flip ? r.right - 14 : r.left + 14; // 안쪽 여백만큼 들어가서 밑줄 시작점에 닿게 한다
+  const ax = flip ? r.right - 14 : r.left + 14; // step in by the padding to meet the underline
   const ay = head.bottom;
   const knee = ax + (flip ? 14 : -14);
   ann.path.setAttribute('d', `M ${ann.x} ${ann.y} L ${knee} ${ay} L ${ax} ${ay}`);
 }
 
-// ---------- 형광펜 ----------
+// ---------- Highlights ----------
 function showHighlights(ann) {
   clearHighlightEls(ann);
   ann.highlights.forEach((h, i) => {
@@ -825,7 +832,7 @@ function showHighlights(ann) {
   ann.hlShown = ann.highlights.length > 0;
   const t = ann.card.querySelector('.mark-toggle');
   t.hidden = !ann.highlights.length;
-  t.textContent = '형광펜 끄기';
+  t.textContent = T('ov.highlightOff');
   scheduleRegion();
   setTimeout(() => watchHighlights(ann), 600);
 }
@@ -835,7 +842,7 @@ function hideHighlights(ann) {
   ann.hlShown = false;
   api.unwatchHighlights(ann.id);
   const t = ann.card.querySelector('.mark-toggle');
-  t.textContent = '형광펜';
+  t.textContent = T('ov.highlight');
   scheduleRegion();
 }
 
@@ -844,7 +851,7 @@ function clearHighlightEls(ann) {
   ann.hlEls = [];
 }
 
-// 주석과 겹치지 않는 형광펜 영역만 골라서, 그 아래 화면이 바뀌는지 메인에게 지켜봐 달라고 한다
+// Ask the main process to watch the highlight areas that do not overlap notes for screen changes
 function watchHighlights(ann) {
   if (!ann.hlShown || !state.annotations.has(ann)) return;
   const notes = [...state.annotations].map((a) => {
@@ -867,26 +874,26 @@ api.onHighlightsStale(({ annId }) => {
   clearHighlightEls(ann);
   ann.hlShown = false;
   ann.card.querySelector('.mark-toggle').hidden = true;
-  setBar(ann, '화면이 바뀌어서 형광펜을 숨겼습니다.');
+  setBar(ann, T('ov.stale'));
   scheduleRegion();
 });
 
-// 같은 문장을 지금 화면에서 글자로 다시 찾아 칠한다 (AI를 다시 부르지 않는다)
+// Find the same sentences on the current screen by text and highlight them again (no new AI call)
 async function refind(ann) {
   const btn = ann.card.querySelector('.refind');
   if (btn.disabled) return;
   btn.disabled = true;
-  btn.textContent = '찾는 중';
+  btn.textContent = T('ov.finding');
   const found = await api.refindHighlights(ann.highlights.map((h) => h.text));
   btn.disabled = false;
-  btn.textContent = '다시 찾기';
+  btn.textContent = T('ov.refind');
   if (!state.annotations.has(ann)) return;
   if (found.length) {
     ann.highlights = found;
     setBar(ann, '');
     showHighlights(ann);
   } else {
-    setBar(ann, '지금 화면에서 그 문장을 찾지 못했습니다.');
+    setBar(ann, T('ov.notFound'));
   }
 }
 
@@ -908,10 +915,10 @@ function clearAll() {
   endPicking();
 }
 
-// ---------- 키보드 ----------
+// ---------- Keyboard ----------
 window.addEventListener('keydown', (e) => {
   const c = state.composer;
-  // + 메뉴가 펼쳐져 있을 때 숫자 키를 누르면 그 칸의 기능을 바로 보낸다
+  // With the + menu open, a number key sends that action right away
   if (c && c.radial && /^[1-9]$/.test(e.key)) {
     const p = state.presets[Number(e.key) - 1];
     if (p) { e.preventDefault(); submit(p.id, c.input.value.trim()); }

@@ -1,38 +1,39 @@
-// Stannum — API 키로 AI를 직접 부르기
+// Stannum — calling AI APIs directly with an API key
 //
-// 명령줄 도구(CLI) 없이, 사용자가 넣은 API 키로 각 회사의 API를 바로 부른다.
-// agents.js의 runAgent와 같은 모양으로 onEvent({ delta | reset | status })를 흘리고
-// 마지막에 { text, sessionId } 또는 { error }를 돌려준다.
-// 이어서 묻는 질문을 위해 대화 내용은 앱이 켜져 있는 동안만 메모리에 들고 있는다.
+// Calls each company's API with the user's own key, no CLI needed.
+// Same shape as runAgent in agents.js: streams onEvent({ delta | reset | status })
+// and finally returns { text, sessionId } or { error }.
+// For follow-ups, conversations are kept in memory only while the app runs.
 
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
+const { t } = require('./i18n');
 
-// 모델 목록: 맨 위 '기본값'은 DEFAULT_MODEL로 바뀐다
+// Model lists: [value, name, tier]. The empty default becomes DEFAULT_MODEL
 const API_MODELS = {
   claude: [
-    ['', '기본값 (Sonnet 5.5)'],
-    ['claude-haiku-5-5', 'Claude Haiku 5.5 · 빠름'],
-    ['claude-sonnet-5-5', 'Claude Sonnet 5.5 · 균형'],
-    ['claude-opus-5-5', 'Claude Opus 5.5 · 깊게'],
+    ['', 'Sonnet 5.5', 'default'],
+    ['claude-haiku-5-5', 'Claude Haiku 5.5', 'fast'],
+    ['claude-sonnet-5-5', 'Claude Sonnet 5.5', 'balanced'],
+    ['claude-opus-5-5', 'Claude Opus 5.5', 'deep'],
   ],
   codex: [
-    ['', '기본값 (GPT-5.6 Terra)'],
-    ['gpt-6-luna', 'GPT-6 Luna · 빠름'],
-    ['gpt-5.6-terra', 'GPT-5.6 Terra · 균형'],
-    ['gpt-6-astra', 'GPT-6 Astra · 깊게'],
+    ['', 'GPT-5.6 Terra', 'default'],
+    ['gpt-6-luna', 'GPT-6 Luna', 'fast'],
+    ['gpt-5.6-terra', 'GPT-5.6 Terra', 'balanced'],
+    ['gpt-6-astra', 'GPT-6 Astra', 'deep'],
   ],
   gemini: [
-    ['', '기본값 (Gemini 4 Hydrogen)'],
-    ['gemini-4-hydrogen', 'Gemini 4 Hydrogen · 빠름'],
-    ['gemini-4-neon', 'Gemini 4 Neon · 균형'],
-    ['gemini-4-carbon', 'Gemini 4 Carbon · 깊게'],
+    ['', 'Gemini 4 Hydrogen', 'default'],
+    ['gemini-4-hydrogen', 'Gemini 4 Hydrogen', 'fast'],
+    ['gemini-4-neon', 'Gemini 4 Neon', 'balanced'],
+    ['gemini-4-carbon', 'Gemini 4 Carbon', 'deep'],
   ],
 };
 const DEFAULT_MODEL = { claude: 'claude-sonnet-5-5', codex: 'gpt-5.6-terra', gemini: 'gemini-4-hydrogen' };
 
-// 키를 만드는 곳 (설정·시작 도우미에서 링크로 보여 준다)
+// Where to create a key (linked from Settings and the setup guide)
 const KEY_PAGES = {
   claude: { company: 'Anthropic', url: 'https://platform.claude.com/settings/keys' },
   codex: { company: 'OpenAI', url: 'https://platform.openai.com/api-keys' },
@@ -44,11 +45,11 @@ const MAX_TEXT_FILE = 200 * 1024;
 const IMAGE_TYPES = { '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.gif': 'image/gif', '.webp': 'image/webp' };
 const TEXT_EXT = /\.(txt|md|markdown|csv|tsv|json|xml|yaml|yml|log|ini|html?|css|js|mjs|ts|tsx|jsx|py|c|h|cpp|hpp|cs|java|kt|go|rs|rb|php|swift|sql|sh|bat|ps1|tex)$/i;
 
-// 이어서 묻기를 위한 대화 기록: sessionId → { agent, model, turns: [{ role, parts }] }
+// Conversations for follow-ups: sessionId → { agent, model, turns: [{ role, parts }] }
 const sessions = new Map();
 
-// ---------- 질문 재료 만들기 ----------
-// 파일을 '이미지 / PDF / 글 / 읽을 수 없음'으로 나눈다
+// ---------- Building the request ----------
+// Sort files into image / PDF / text / unsupported
 function readParts(dir, files) {
   const parts = [];
   const notes = [];
@@ -63,18 +64,18 @@ function readParts(dir, files) {
       } else if (TEXT_EXT.test(ext)) {
         const buf = fs.readFileSync(full);
         const text = buf.subarray(0, MAX_TEXT_FILE).toString('utf8');
-        notes.push(`--- 첨부 파일: ${f.name}${buf.length > MAX_TEXT_FILE ? ' (앞부분만)' : ''} ---\n${text}\n--- 끝 ---`);
+        notes.push(t('api.attachText', { name: f.name, partial: buf.length > MAX_TEXT_FILE ? t('api.attachPartial') : '', text }));
       } else {
-        notes.push(`(첨부 파일 ${f.name}은 API 방식에서 읽을 수 없는 형식이라 보내지 못했습니다. 사용자에게 PDF나 이미지로 바꿔 달라고 알려 주세요.)`);
+        notes.push(t('api.attachUnsupported', { name: f.name }));
       }
     } catch {
-      notes.push(`(첨부 파일 ${f.name}을 읽지 못했습니다.)`);
+      notes.push(t('api.attachUnreadable', { name: f.name }));
     }
   }
   return { parts, notes };
 }
 
-// 공통 형식 → 회사별 형식
+// Common format → each company's format
 function toAnthropic(turns) {
   return turns.map((t) => ({
     role: t.role,
@@ -105,7 +106,7 @@ function toGemini(turns) {
   }));
 }
 
-// ---------- 스트리밍(SSE) 읽기 ----------
+// ---------- Reading the stream (SSE) ----------
 async function readSSE(res, onData) {
   const reader = res.body.getReader();
   const dec = new TextDecoder();
@@ -121,26 +122,26 @@ async function readSSE(res, onData) {
       const data = block.split(/\r?\n/).filter((l) => l.startsWith('data:')).map((l) => l.slice(5).trim()).join('\n');
       if (!data || data === '[DONE]') continue;
       let j;
-      try { j = JSON.parse(data); } catch { continue; } // 형식이 다른 줄은 건너뛴다
+      try { j = JSON.parse(data); } catch { continue; } // skip lines in another format
       onData(j);
     }
   }
 }
 
-// 응답 코드별로 사용자가 할 일을 알려 준다
+// Tell the user what to do for each status code
 async function httpError(res, company) {
   let msg = '';
   try {
     const j = await res.json();
     msg = (j.error && (j.error.message || j.error)) || j.message || '';
-  } catch { /* 무시 */ }
-  if (res.status === 401 || res.status === 403) return `${company} API 키가 맞지 않거나 권한이 없습니다. 설정에서 키를 다시 확인하세요.`;
-  if (res.status === 429) return `${company} 사용 한도에 걸렸거나 잔액이 부족합니다. 잠시 뒤 다시 하거나 결제 정보를 확인하세요.`;
-  if (res.status === 404) return `${company}에서 이 모델을 찾지 못했습니다. 설정에서 다른 모델을 고르세요. ${msg}`.trim();
-  return `${company} 응답 오류 (${res.status}) ${typeof msg === 'string' ? msg : JSON.stringify(msg)}`.trim();
+  } catch { /* ignore */ }
+  if (res.status === 401 || res.status === 403) return t('api.badKey', { company });
+  if (res.status === 429) return t('api.rateLimit', { company });
+  if (res.status === 404) return t('api.noModel', { company, detail: msg }).trim();
+  return t('api.httpError', { company, status: res.status, detail: typeof msg === 'string' ? msg : JSON.stringify(msg) }).trim();
 }
 
-// ---------- 회사별 호출 ----------
+// ---------- Per-company calls ----------
 async function callAnthropic({ key, model, turns, webSearch, signal }, onEvent, st) {
   const body = { model, max_tokens: 4096, stream: true, messages: toAnthropic(turns) };
   if (webSearch) body.tools = [{ type: 'web_search_20250305', name: 'web_search', max_uses: 3 }];
@@ -152,19 +153,19 @@ async function callAnthropic({ key, model, turns, webSearch, signal }, onEvent, 
   });
   if (!res.ok) {
     const err = await httpError(res, 'Anthropic');
-    // 조직에서 웹 검색을 꺼 둔 경우에는 검색 없이 한 번 더 묻는다
+    // If the organization turned web search off, ask again without it
     if (webSearch && /web.?search/i.test(err)) return callAnthropic({ key, model, turns, webSearch: false, signal }, onEvent, st);
     throw new Error(err);
   }
   await readSSE(res, (j) => {
     if (j.type === 'content_block_start' && j.content_block && j.content_block.type === 'server_tool_use') {
-      onEvent({ status: '웹에서 찾고 있습니다' });
+      onEvent({ status: t('status.searching') });
     }
     if (j.type === 'content_block_delta' && j.delta && j.delta.type === 'text_delta') {
       st.text += j.delta.text;
       onEvent({ delta: j.delta.text });
     }
-    if (j.type === 'error') throw new Error((j.error && j.error.message) || 'Anthropic 오류');
+    if (j.type === 'error') throw new Error((j.error && j.error.message) || t('agent.error'));
   });
 }
 
@@ -184,10 +185,10 @@ async function callOpenAI({ key, model, turns, webSearch, signal }, onEvent, st)
       onEvent({ delta: j.delta });
     }
     if (j.type && j.type.startsWith('response.web_search_call') && j.type.endsWith('in_progress')) {
-      onEvent({ status: '웹에서 찾고 있습니다' });
+      onEvent({ status: t('status.searching') });
     }
-    if (j.type === 'response.failed') throw new Error((j.response && j.response.error && j.response.error.message) || 'OpenAI 오류');
-    if (j.type === 'error') throw new Error(j.message || (j.error && j.error.message) || 'OpenAI 오류');
+    if (j.type === 'response.failed') throw new Error((j.response && j.response.error && j.response.error.message) || t('agent.error'));
+    if (j.type === 'error') throw new Error(j.message || (j.error && j.error.message) || t('agent.error'));
   });
 }
 
@@ -203,7 +204,7 @@ async function callGemini({ key, model, turns, webSearch, signal }, onEvent, st)
   });
   if (!res.ok) throw new Error(await httpError(res, 'Google'));
   await readSSE(res, (j) => {
-    if (j.error) throw new Error(j.error.message || 'Google 오류');
+    if (j.error) throw new Error(j.error.message || t('agent.error'));
     const parts = (j.candidates && j.candidates[0] && j.candidates[0].content && j.candidates[0].content.parts) || [];
     for (const p of parts) {
       if (p.thought || typeof p.text !== 'string' || !p.text) continue;
@@ -216,14 +217,14 @@ async function callGemini({ key, model, turns, webSearch, signal }, onEvent, st)
 const CALLERS = { claude: callAnthropic, codex: callOpenAI, gemini: callGemini };
 const COMPANY = { claude: 'Anthropic', codex: 'OpenAI', gemini: 'Google' };
 
-// ---------- 실행 ----------
-// first: { dir, images: [file...], attachments: [{file,name}] } — 새 대화일 때만
+// ---------- Running ----------
+// first: { dir, images: [file...], attachments: [{file,name}] } — only for a new conversation
 async function runApi(agent, { prompt, sessionId, model, key, webSearch, first, log }, onEvent = () => {}) {
-  if (!CALLERS[agent]) return { error: '알 수 없는 AI입니다.' };
-  if (!key) return { error: `${COMPANY[agent]} API 키가 없습니다. 설정에서 키를 넣으세요.` };
+  if (!CALLERS[agent]) return { error: t('err.unknownAgent') };
+  if (!key) return { error: t('api.noKey', { company: COMPANY[agent] }) };
 
   let session = sessionId && sessions.get(sessionId);
-  if (sessionId && !session) return { error: '앱을 다시 켜서 이전 대화를 이어 갈 수 없습니다. 새로 질문하세요.' };
+  if (sessionId && !session) return { error: t('api.sessionGone') };
   if (!session) {
     session = { agent, model: model || DEFAULT_MODEL[agent], turns: [] };
     sessionId = `api-${crypto.randomUUID()}`;
@@ -247,24 +248,24 @@ async function runApi(agent, { prompt, sessionId, model, key, webSearch, first, 
     await CALLERS[agent]({ key, model: session.model, turns, webSearch, signal: ctrl.signal }, onEvent, st);
   } catch (e) {
     clearTimeout(timer);
-    if (e.name === 'AbortError') return { error: '답변이 너무 오래 걸려서 중단했습니다. 다시 시도하세요.' };
+    if (e.name === 'AbortError') return { error: t('agent.timeout') };
     const msg = /fetch failed|ENOTFOUND|ECONNRESET|ETIMEDOUT/i.test(String(e.message))
-      ? '인터넷에 연결되어 있는지 확인하세요.'
+      ? t('api.offline')
       : String(e.message || e);
-    log && log(`${COMPANY[agent]} API 실패`, msg);
+    log && log(`${COMPANY[agent]} API failed`, msg);
     return { error: msg };
   }
   clearTimeout(timer);
-  if (!st.text) return { error: `${COMPANY[agent]}에서 빈 답변이 왔습니다. 다시 시도하세요.` };
+  if (!st.text) return { error: t('api.empty', { company: COMPANY[agent] }) };
 
   session.turns = [...turns, { role: 'assistant', parts: [{ kind: 'text', text: st.text }] }];
   sessions.set(sessionId, session);
   return { text: st.text, sessionId };
 }
 
-// 키가 맞는지 짧게 확인한다 (시작 도우미·설정의 '확인' 버튼)
+// Quick check that a key works (the setup guide's check button)
 async function testKey(agent, key, model) {
-  const r = await runApi(agent, { prompt: '연결 확인입니다. OK라고만 답하세요.', model, key, webSearch: false });
+  const r = await runApi(agent, { prompt: t('check.prompt'), model, key, webSearch: false });
   if (r.sessionId) sessions.delete(r.sessionId);
   return r.error ? { ok: false, error: r.error } : { ok: true };
 }

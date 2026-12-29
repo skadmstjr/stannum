@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="ko">
+<html lang="en">
 <head>
   <meta charset="UTF-8">
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self'; script-src 'self'; font-src 'self'; img-src 'self' data:">
@@ -13,8 +13,9 @@
     <svg id="links"></svg>
     <div id="root"></div>
   </div>
-  <div id="hint">질문할 곳을 클릭하세요. Esc를 누르면 취소합니다.</div>
+  <div id="hint" data-i18n="ov.hint">Click where you have a question. Press Esc to cancel.</div>
   <div id="toast"></div>
+  <script src="i18n.js"></script>
   <script src="overlay.js"></script>
 </body>
 </html>

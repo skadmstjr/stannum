@@ -46,10 +46,15 @@ header {
 }
 .brand { font-weight: 700; font-size: 15px; }
 
-/* 지금 몇 번째 단계인지: 지난 단계는 진하게, 지금 단계는 주황 */
+/* Progress: past steps darker, current step orange */
 .progress { display: flex; gap: 14px; margin: 0 0 0 auto; padding: 0; list-style: none; font-size: 12px; color: #b0b0b6; }
 .progress li.past { color: var(--sub); }
 .progress li.now { color: var(--point); font-weight: 700; }
+
+/* Language buttons: the chosen one stands out */
+.lang { display: flex; gap: 2px; margin-left: 18px; padding: 2px; border-radius: 7px; background: var(--soft); }
+.lang button { padding: 4px 8px; border: 0; border-radius: 5px; background: none; color: var(--sub); font-size: 11.5px; cursor: pointer; }
+.lang button.on { background: #fff; color: var(--ink); font-weight: 600; box-shadow: 0 1px 2px rgba(0, 0, 0, 0.12); }
 
 .screen { flex: 1; display: flex; flex-direction: column; padding: 32px; overflow: auto; }
 h1 { margin: 0 0 8px; font-size: 22px; font-weight: 700; }
@@ -78,7 +83,7 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .btn.large { padding: 12px 28px; font-size: 15px; }
 .btn:disabled { opacity: 0.45; cursor: default; }
 
-/* AI 카드 */
+/* AI cards */
 .cards { display: grid; gap: 10px; }
 .card {
   display: grid;
@@ -97,7 +102,7 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .chip.ready { background: #e8f5ee; color: var(--ok); }
 .chip.half { background: var(--soft); color: var(--sub); }
 
-/* 연결 방식 */
+/* Connection options */
 .options { display: grid; gap: 10px; }
 .option {
   display: grid;
@@ -113,7 +118,7 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .opt-title em { margin-left: 6px; padding: 2px 7px; border-radius: 999px; background: var(--point-soft); color: var(--point); font-style: normal; font-size: 11px; vertical-align: 2px; }
 .opt-desc { color: var(--sub); font-size: 13px; line-height: 1.6; }
 
-/* 단계 */
+/* Steps */
 .steps { display: grid; gap: 10px; margin: 0; padding: 0; list-style: none; }
 .steps li {
   display: grid;
@@ -151,7 +156,7 @@ button { font: inherit; color: inherit; cursor: pointer; }
   text-overflow: ellipsis;
 }
 
-/* API 키 */
+/* API key */
 .keyField { display: flex; gap: 8px; }
 .keyField input {
   flex: 1;
@@ -168,7 +173,7 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .msg.good { color: var(--ok); }
 #keyPage { align-self: flex-start; color: var(--point); font-weight: 600; }
 
-/* 완료 */
+/* Done */
 .howto { display: grid; gap: 12px; margin: 0; padding-left: 20px; font-size: 15px; line-height: 1.6; }
 kbd {
   padding: 2px 8px;

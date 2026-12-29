@@ -1,9 +1,9 @@
 <!DOCTYPE html>
-<html lang="ko">
+<html lang="en">
 <head>
   <meta charset="UTF-8">
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self'; script-src 'self'; font-src 'self'">
-  <title>Stannum 시작하기</title>
+  <title data-i18n="app.setupTitle">Get Started with Stannum</title>
   <link rel="stylesheet" href="fonts/fonts.css">
   <link rel="stylesheet" href="setup.css">
 </head>
@@ -11,110 +11,115 @@
   <header>
     <span class="mark">※</span>
     <span class="brand">Stannum</span>
-    <ol class="progress" aria-label="진행 단계">
-      <li data-step="pick">AI 고르기</li>
-      <li data-step="how">연결 방식</li>
-      <li data-step="connect">연결</li>
-      <li data-step="done">완료</li>
+    <ol class="progress">
+      <li data-step="pick" data-i18n="su.stepPick">Choose AI</li>
+      <li data-step="how" data-i18n="su.stepHow">Connection</li>
+      <li data-step="connect" data-i18n="su.stepConnect">Connect</li>
+      <li data-step="done" data-i18n="su.stepDone">Done</li>
     </ol>
+    <div class="lang" id="lang">
+      <button type="button" data-lang="en">English</button>
+      <button type="button" data-lang="ko">한국어</button>
+    </div>
   </header>
 
-  <!-- 1. AI 고르기 -->
+  <!-- 1. Choose AI -->
   <main class="screen" id="pick">
-    <h1>어떤 AI로 질문할까요?</h1>
-    <p class="lead">이미 쓰고 있는 AI를 고르면 가장 빠르게 시작할 수 있습니다. 다른 AI는 나중에 설정에서 더 연결할 수 있습니다.</p>
+    <h1 data-i18n="su.pickTitle">Which AI do you want to ask?</h1>
+    <p class="lead" data-i18n="su.pickLead"></p>
     <div class="cards" id="agentCards"></div>
     <div class="foot">
-      <button class="link" id="later">나중에 하기</button>
+      <button class="link" id="later" data-i18n="su.later">Later</button>
     </div>
   </main>
 
-  <!-- 2. 연결 방식 -->
+  <!-- 2. Connection -->
   <main class="screen" id="how" hidden>
-    <h1><span class="aiName"></span>를 어떻게 연결할까요?</h1>
-    <p class="lead">어느 쪽이든 질문은 내 계정으로 보내지고, Stannum은 중간에서 아무것도 저장하지 않습니다.</p>
+    <h1 id="howTitle"></h1>
+    <p class="lead" data-i18n="su.howLead"></p>
     <div class="options">
       <button class="option" data-mode="cli">
-        <span class="opt-title">구독 계정으로 연결 <em>추천</em></span>
+        <span class="opt-title"><span data-i18n="su.cliTitle"></span> <em data-i18n="su.recommended"></em></span>
         <span class="opt-desc" id="cliDesc"></span>
       </button>
       <button class="option" data-mode="api">
-        <span class="opt-title">API 키로 연결</span>
+        <span class="opt-title" data-i18n="su.apiTitle"></span>
         <span class="opt-desc" id="apiDesc"></span>
       </button>
     </div>
     <div class="foot">
-      <button class="link" data-back="pick">← 다른 AI 고르기</button>
+      <button class="link" data-back="pick" data-i18n="su.backPick"></button>
     </div>
   </main>
 
-  <!-- 3-1. 구독 계정 연결 -->
+  <!-- 3-1. Connect with a subscription -->
   <main class="screen" id="connect-cli" hidden>
-    <h1><span class="aiName"></span> 연결하기</h1>
-    <p class="lead">세 단계를 차례로 진행하세요. 이미 끝난 단계는 건너뛰어도 됩니다.</p>
+    <h1 id="cliConnTitle"></h1>
+    <p class="lead" data-i18n="su.cliConnLead"></p>
     <ol class="steps">
       <li id="stepInstall">
         <span class="num">1</span>
         <div class="body">
-          <span class="step-title"><span class="product"></span> 설치</span>
+          <span class="step-title" id="installTitle"></span>
           <span class="step-desc" id="installDesc"></span>
           <span class="log" id="installLog" hidden></span>
         </div>
-        <button class="btn" id="installBtn">설치하기</button>
+        <button class="btn" id="installBtn"></button>
       </li>
       <li id="stepLogin">
         <span class="num">2</span>
         <div class="body">
-          <span class="step-title">로그인</span>
-          <span class="step-desc">새 창에서 브라우저가 열리면 내 계정으로 로그인하고, 끝나면 그 창을 닫으세요.</span>
+          <span class="step-title" data-i18n="su.login"></span>
+          <span class="step-desc" data-i18n="su.loginDesc"></span>
         </div>
-        <button class="btn" id="loginBtn">로그인 창 열기</button>
+        <button class="btn" id="loginBtn" data-i18n="su.loginBtn"></button>
       </li>
       <li id="stepCheck">
         <span class="num">3</span>
         <div class="body">
-          <span class="step-title">연결 확인</span>
-          <span class="step-desc" id="checkDesc">짧은 질문을 하나 보내서 답이 오는지 확인합니다.</span>
+          <span class="step-title" data-i18n="su.check"></span>
+          <span class="step-desc" id="checkDesc"></span>
         </div>
-        <button class="btn primary" id="checkBtn">확인하기</button>
+        <button class="btn primary" id="checkBtn" data-i18n="su.checkBtn"></button>
       </li>
     </ol>
     <div class="foot">
-      <button class="link" data-back="how">← 연결 방식 다시 고르기</button>
+      <button class="link" data-back="how" data-i18n="su.backHow"></button>
     </div>
   </main>
 
-  <!-- 3-2. API 키 연결 -->
+  <!-- 3-2. Connect with an API key -->
   <main class="screen" id="connect-api" hidden>
-    <h1><span class="aiName"></span> API 키 넣기</h1>
+    <h1 id="apiConnTitle"></h1>
     <p class="lead" id="apiLead"></p>
     <label class="keyField">
-      <input id="keyInput" type="password" spellcheck="false" autocomplete="off" placeholder="키를 붙여 넣으세요">
-      <button class="btn primary" id="keyBtn">확인하고 저장</button>
+      <input id="keyInput" type="password" spellcheck="false" autocomplete="off" data-i18n-ph="su.keyPlaceholder">
+      <button class="btn primary" id="keyBtn" data-i18n="su.keyBtn"></button>
     </label>
     <p class="msg" id="keyMsg"></p>
     <button class="link" id="keyPage"></button>
-    <p class="note">키는 이 컴퓨터에만 윈도우 암호화로 잠가서 저장합니다. API는 쓴 만큼 요금이 나가니, 키를 만든 곳에서 사용 한도를 정해 두면 안전합니다.</p>
+    <p class="note" data-i18n="su.keyNote"></p>
     <div class="foot">
-      <button class="link" data-back="how">← 연결 방식 다시 고르기</button>
+      <button class="link" data-back="how" data-i18n="su.backHow"></button>
     </div>
   </main>
 
-  <!-- 4. 완료 -->
+  <!-- 4. Done -->
   <main class="screen" id="done" hidden>
-    <h1>준비되었습니다</h1>
-    <p class="lead">이제 화면 어디서든 질문할 수 있습니다.</p>
+    <h1 data-i18n="su.doneTitle"></h1>
+    <p class="lead" data-i18n="su.doneLead"></p>
     <ol class="howto">
-      <li><kbd id="hotkeyKbd">Alt+Q</kbd>를 누릅니다.</li>
-      <li>궁금한 곳을 클릭합니다.</li>
-      <li>질문을 쓰거나 + 버튼에서 설명·번역·요약 같은 기능을 고릅니다.</li>
+      <li id="done1"></li>
+      <li data-i18n="su.done2"></li>
+      <li data-i18n="su.done3"></li>
     </ol>
-    <p class="note">Stannum은 작업 표시줄 오른쪽 ※ 아이콘으로 켜져 있습니다. 그 아이콘을 누르면 설정을 바꿀 수 있습니다.</p>
+    <p class="note" data-i18n="su.doneNote"></p>
     <div class="foot right">
-      <button class="btn primary large" id="startBtn">시작하기</button>
+      <button class="btn primary large" id="startBtn" data-i18n="su.start"></button>
     </div>
   </main>
 
+  <script src="i18n.js"></script>
   <script src="setup.js"></script>
 </body>
 </html>

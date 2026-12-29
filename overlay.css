@@ -2,12 +2,12 @@
   --point: #e0703f;
   --ink: #141416;
   --sub: rgba(20, 20, 22, 0.52);
-  /* 상자 없이 글자만 띄우므로, 어떤 배경 위에서도 읽히도록 글자 둘레에 흰 빛을 두른다 */
+  /* Text floats without a box, so a white glow keeps it readable on any background */
   --halo: 0 0 1px #fff, 0 0 3px #fff, 0 0 6px rgba(255, 255, 255, 0.95), 0 0 12px rgba(255, 255, 255, 0.85), 0 0 20px rgba(255, 255, 255, 0.6);
   --font: 'Orbit', 'Pretendard Variable', 'Malgun Gothic', sans-serif;
   --mono: 'JetBrains Mono', 'D2Coding', Consolas, monospace;
 }
-/* 설정에서 고른 글꼴 */
+/* Font chosen in Settings */
 :root[data-font='pretendard'] { --font: 'Pretendard Variable', 'Malgun Gothic', sans-serif; }
 :root[data-font='system'] { --font: 'Malgun Gothic', sans-serif; }
 
@@ -24,7 +24,7 @@ html, body {
   user-select: none;
 }
 
-/* 모니터 전체 크기의 무대. 창이 줄어들면 반대로 밀려서 주석이 제자리에 보인다 */
+/* Monitor-sized stage. When the window shrinks it shifts the other way so notes stay in place */
 #stage {
   position: absolute;
   left: 0;
@@ -32,7 +32,7 @@ html, body {
   overflow: visible;
 }
 
-/* 지점 고르기 모드 */
+/* Picking mode */
 #dim {
   position: absolute;
   inset: 0;
@@ -82,7 +82,7 @@ html, body {
 
 #root { position: absolute; inset: 0; pointer-events: none; }
 
-/* 형광펜: 답의 근거가 된 화면 속 문장 위에 칠한다. 클릭은 아래 프로그램으로 그대로 지나간다 */
+/* Highlights over the on-screen sentences an answer used. Clicks pass through to the app below */
 #marks { position: absolute; inset: 0; pointer-events: none; }
 .hl {
   position: absolute;
@@ -103,7 +103,7 @@ html, body {
 }
 #root > * { pointer-events: auto; }
 
-/* 가리킨 지점 */
+/* Clicked point */
 .marker {
   position: absolute;
   width: 9px;
@@ -133,7 +133,7 @@ html, body {
   text-shadow: var(--halo);
 }
 
-/* 질문 입력 */
+/* Question input */
 .composer {
   position: absolute;
   width: 520px;
@@ -163,7 +163,7 @@ html, body {
 .tool.agent { color: var(--ink); font-weight: 600; }
 .tool[hidden] { display: none; }
 
-/* 첨부한 파일: 누르면 빠진다 */
+/* Attached files: click to remove */
 .files { display: flex; flex-wrap: wrap; gap: 6px 12px; padding-left: 29px; }
 .files:empty { display: none; }
 .files .file {
@@ -179,7 +179,7 @@ html, body {
 .files .file::before { content: '+ '; color: var(--point); }
 .files .file:hover { color: var(--point); text-decoration: line-through; }
 
-/* 슬래시 명령 목록 */
+/* Slash command list */
 .slash {
   display: none;
   margin: 8px 0 0 29px;
@@ -243,7 +243,7 @@ html, body {
 }
 .plus:hover, .plus.open { color: var(--point); }
 
-/* + 메뉴: 아이콘이 든 원. 마우스를 올리면 아래에 이름이 뜬다 */
+/* + menu: circles with icons; the label appears on hover */
 .petal {
   position: absolute;
   width: 50px;
@@ -277,7 +277,7 @@ html, body {
   font: 600 10px/1 var(--mono);
   color: var(--point);
 }
-/* 이름표는 원 바깥쪽(오른쪽)에 띄워서 이웃한 원에 가려지지 않게 한다 */
+/* Labels sit outside the circle (to the right) so neighbouring circles do not cover them */
 .petal .nm {
   position: absolute;
   top: 50%;
@@ -312,7 +312,7 @@ html, body {
   to { transform: none; opacity: 1; }
 }
 
-/* 답변 주석: 상자 없이 글자만 떠 있다 */
+/* Answer notes: text only, no box */
 .note {
   position: absolute;
   width: 448px;
@@ -324,7 +324,7 @@ html, body {
   text-shadow: var(--halo);
   transition: background 0.22s, box-shadow 0.22s, backdrop-filter 0.22s;
 }
-/* 평소엔 글자만 떠 있고, 마우스를 올리면 읽기 좋게 흰 배경이 깔린다 */
+/* Text only by default; a white background appears on hover for easier reading */
 .note:hover, .note:focus-within, .note.dragging {
   background: rgba(255, 255, 255, 0.93);
   box-shadow: 0 12px 34px rgba(0, 0, 0, 0.14), 0 0 0 1px rgba(0, 0, 0, 0.05);
@@ -413,7 +413,7 @@ html, body {
 }
 .body .error { color: #b2401b; font-size: 13.5px; white-space: pre-wrap; }
 
-/* 화면이 바뀌어 형광펜을 숨겼을 때의 안내 줄 */
+/* Notice shown when highlights were hidden because the screen changed */
 .hlbar {
   flex: none;
   display: flex;
@@ -437,7 +437,7 @@ html, body {
 .note .acts button[hidden] { display: none; }
 .body .wait { color: var(--sub); font-size: 13.5px; }
 
-/* 답이 흘러나오는 동안 끝에 붙는 커서 */
+/* Caret at the end while the answer streams */
 .caret {
   display: inline-block;
   width: 7px;
@@ -450,7 +450,7 @@ html, body {
 }
 @keyframes blink { 50% { opacity: 0; } }
 
-/* 이어서 질문: 평소엔 숨기고 주석 위에 마우스를 올리면 나타난다 */
+/* Follow-up input: hidden until you hover the note */
 .follow {
   flex: none;
   margin: 0;

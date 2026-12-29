@@ -62,7 +62,7 @@ textarea { width: 100%; resize: vertical; line-height: 1.5; }
 
 .size { display: flex; align-items: center; gap: 8px; }
 
-/* AI 고르기: 설치된 도구만 누를 수 있다 */
+/* AI cards */
 .agents { display: flex; gap: 8px; }
 .agent {
   flex: 1;
@@ -84,7 +84,7 @@ textarea { width: 100%; resize: vertical; line-height: 1.5; }
 .model-row { display: flex; gap: 8px; }
 .version { margin-left: auto; color: var(--sub); font-size: 12px; }
 
-/* 연결 방식: 두 칸짜리 토글 */
+/* Connection: two-way toggle */
 .seg { display: inline-flex; align-self: flex-start; padding: 3px; border-radius: 9px; background: var(--soft); }
 .seg button {
   padding: 7px 16px;
@@ -111,10 +111,12 @@ details.more[open] { display: grid; gap: 6px; }
   background: var(--soft);
 }
 .preset-top { display: flex; gap: 8px; margin-bottom: 8px; }
-.preset .name { width: 96px; font-weight: 600; }
-.preset .icon { width: 92px; }
-.preset .symbol { width: 110px; font-weight: 600; color: var(--point); }
-.preset .scope { width: 130px; }
+/* Fields share the free width so longer labels are not cut off */
+.preset-top > input, .preset-top > select { min-width: 0; }
+.preset .name { flex: 1 1 72px; font-weight: 600; }
+.preset .symbol { flex: 1 1 84px; font-weight: 600; color: var(--point); }
+.preset .icon { flex: 1.2 1 104px; }
+.preset .scope { flex: 1.4 1 124px; }
 .tools { margin-left: auto; display: flex; gap: 4px; }
 .tools button {
   border: none;

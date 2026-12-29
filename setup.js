@@ -1,23 +1,21 @@
-// Stannum 시작 도우미: AI 고르기 → 연결 방식 → 설치·로그인 또는 API 키 → 완료
+// Stannum setup guide: choose AI → connection → install and sign in, or API key → done
 const api = window.setup;
 const $ = (id) => document.getElementById(id);
+const T = (key, vars) => I18N.t(key, vars);
 
-// AI마다 다른 안내 문구 (구독 이름, 회사 이름)
-const INFO = {
-  claude: { who: 'Anthropic', plan: 'Claude Pro 이상' },
-  codex: { who: 'OpenAI', plan: 'ChatGPT Plus 이상' },
-  gemini: { who: 'Google', plan: 'Google 계정(무료 사용량 포함)' },
-};
+const WHO = { claude: 'Anthropic', codex: 'OpenAI', gemini: 'Google' };
 
 let agents = {};
 let hotkey = 'Alt+Q';
-let current = null; // 고른 AI id
+let current = null; // chosen AI id
 let mode = 'cli';
+let screen = 'pick';
 const busy = { install: false, check: false, key: false };
 
-// ---------- 화면 전환 ----------
+// ---------- Screens ----------
 const ORDER = ['pick', 'how', 'connect', 'done'];
 function show(id) {
+  screen = id;
   for (const el of document.querySelectorAll('.screen')) el.hidden = el.id !== id;
   const step = id.startsWith('connect') ? 'connect' : id;
   const at = ORDER.indexOf(step);
@@ -28,7 +26,38 @@ function show(id) {
 }
 for (const b of document.querySelectorAll('[data-back]')) b.addEventListener('click', () => show(b.dataset.back));
 
-// ---------- 1. AI 고르기 ----------
+// ---------- Language ----------
+// Changing the language refills the fixed text and the dynamic text on the current screen
+function paintLanguage(lang) {
+  I18N.setLang(lang);
+  I18N.apply(document);
+  for (const b of $('lang').children) b.classList.toggle('on', b.dataset.lang === lang);
+  renderCards();
+  if (current) paintAgentText();
+  if (screen === 'connect-cli') paintCliIdle();
+  if (screen === 'connect-api') paintApiIdle();
+  paintDone1();
+  if (!$('checkDesc').classList.contains('bad')) $('checkDesc').textContent = T('su.checkDesc');
+}
+for (const b of $('lang').children) {
+  b.addEventListener('click', async () => {
+    const r = await api.setLanguage(b.dataset.lang);
+    agents = r.agents;
+    paintLanguage(r.language);
+  });
+}
+
+// Show the hotkey in a phrase like 'Press {key}.' as a key cap
+function paintDone1() {
+  const li = $('done1');
+  li.textContent = '';
+  const [before, after = ''] = I18N.t('su.done1').split('{key}');
+  const kbd = document.createElement('kbd');
+  kbd.textContent = hotkey;
+  li.append(before, kbd, after);
+}
+
+// ---------- 1. Choose AI ----------
 function renderCards() {
   const box = $('agentCards');
   box.innerHTML = '';
@@ -37,12 +66,12 @@ function renderCards() {
     b.className = 'card';
     b.innerHTML = '<span><span class="name"></span><span class="who"></span></span>';
     b.querySelector('.name').textContent = a.label;
-    b.querySelector('.who').textContent = `${INFO[id].who} · ${a.product}`;
-    // 이미 연결되어 있거나 도구만 깔려 있으면 알려 준다
-    let chip = '';
-    if (a.ready) chip = ['ready', '바로 쓸 수 있음'];
-    else if (a.installed) chip = ['half', '설치되어 있음'];
-    else if (a.hasKey) chip = ['half', 'API 키 있음'];
+    b.querySelector('.who').textContent = `${WHO[id]} · ${a.product}`;
+    // Show if it is already connected, or just installed
+    let chip = null;
+    if (a.ready) chip = ['ready', T('su.chipReady')];
+    else if (a.installed) chip = ['half', T('su.chipInstalled')];
+    else if (a.hasKey) chip = ['half', T('su.chipKey')];
     if (chip) {
       const c = document.createElement('span');
       c.className = `chip ${chip[0]}`;
@@ -54,19 +83,28 @@ function renderCards() {
   }
 }
 
+// Text that includes the chosen AI's name
+function paintAgentText() {
+  const a = agents[current];
+  $('howTitle').textContent = T('su.howTitle', { ai: a.label });
+  $('cliDesc').textContent = T('su.cliDesc', { plan: T(`plan.${current}`), product: a.product });
+  $('apiDesc').textContent = T('su.apiDesc', { company: a.keyPage.company });
+  $('cliConnTitle').textContent = T('su.cliConnTitle', { ai: a.label });
+  $('installTitle').textContent = T('su.install', { product: a.product });
+  $('apiConnTitle').textContent = T('su.apiConnTitle', { ai: a.label });
+  $('apiLead').textContent = T('su.apiLead', { company: a.keyPage.company });
+  $('keyPage').textContent = T('su.keyPage', { company: a.keyPage.company });
+}
+
 function pickAgent(id) {
   current = id;
-  const a = agents[id];
-  for (const el of document.querySelectorAll('.aiName')) el.textContent = a.label;
-  for (const el of document.querySelectorAll('.product')) el.textContent = a.product;
-  $('cliDesc').textContent = `${INFO[id].plan} 구독이 있으면 추가 요금 없이 씁니다. ${a.product}를 설치하고 내 계정으로 로그인합니다.`;
-  $('apiDesc').textContent = `${a.keyPage.company}에서 발급한 키를 붙여 넣습니다. 설치할 것은 없지만, 쓴 만큼 요금이 나갑니다.`;
+  paintAgentText();
   show('how');
 }
 
 $('later').addEventListener('click', () => api.close());
 
-// ---------- 2. 연결 방식 ----------
+// ---------- 2. Connection ----------
 for (const b of document.querySelectorAll('.option')) {
   b.addEventListener('click', () => {
     mode = b.dataset.mode;
@@ -74,10 +112,21 @@ for (const b of document.querySelectorAll('.option')) {
   });
 }
 
-// ---------- 3-1. 구독 계정: 설치 → 로그인 → 확인 ----------
+// ---------- 3-1. Subscription: install → sign in → check ----------
 function setStep(li, state) {
   li.classList.toggle('done', state === 'done');
   li.classList.toggle('busy', state === 'busy');
+}
+
+// Install step text when nothing is running
+function paintCliIdle() {
+  if (busy.install) return;
+  const a = agents[current];
+  if (!$('installDesc').classList.contains('bad')) {
+    $('installDesc').className = 'step-desc';
+    $('installDesc').textContent = a.installed ? T('su.installAlready') : T('su.installDesc', { who: WHO[current] });
+  }
+  $('installBtn').textContent = a.installed ? T('su.reinstall') : T('su.installBtn');
 }
 
 function resetCli() {
@@ -87,13 +136,10 @@ function resetCli() {
   setStep($('stepCheck'), '');
   $('installLog').hidden = true;
   $('installDesc').className = 'step-desc';
-  $('installDesc').textContent = a.installed
-    ? '이미 설치되어 있습니다.'
-    : `${INFO[current].who}의 공식 설치 프로그램을 내려받아 설치합니다. 1~3분쯤 걸립니다.`;
-  $('installBtn').textContent = a.installed ? '다시 설치' : '설치하기';
   $('installBtn').disabled = false;
+  paintCliIdle();
   $('checkDesc').className = 'step-desc';
-  $('checkDesc').textContent = '짧은 질문을 하나 보내서 답이 오는지 확인합니다.';
+  $('checkDesc').textContent = T('su.checkDesc');
   $('checkBtn').disabled = false;
 }
 
@@ -108,9 +154,9 @@ $('installBtn').addEventListener('click', async () => {
   const li = $('stepInstall');
   setStep(li, 'busy');
   $('installBtn').disabled = true;
-  $('installBtn').textContent = '설치하는 중';
+  $('installBtn').textContent = T('su.installing');
   $('installDesc').className = 'step-desc';
-  $('installDesc').textContent = '설치하는 동안 이 창을 닫지 마세요.';
+  $('installDesc').textContent = T('su.installKeepOpen');
   const r = await api.install(current);
   busy.install = false;
   $('installBtn').disabled = false;
@@ -119,20 +165,20 @@ $('installBtn').addEventListener('click', async () => {
     agents[current].installed = true;
     setStep(li, 'done');
     $('installDesc').className = 'step-desc good';
-    $('installDesc').textContent = '설치했습니다. 이제 로그인하세요.';
-    $('installBtn').textContent = '다시 설치';
+    $('installDesc').textContent = T('su.installDone');
+    $('installBtn').textContent = T('su.reinstall');
   } else {
     setStep(li, '');
     $('installDesc').className = 'step-desc bad';
-    $('installDesc').textContent = r.error || '설치하지 못했습니다.';
-    $('installBtn').textContent = '다시 시도';
+    $('installDesc').textContent = r.error || T('su.installFail');
+    $('installBtn').textContent = T('su.retry');
   }
 });
 
 $('loginBtn').addEventListener('click', async () => {
   if (!agents[current].installed) {
     $('installDesc').className = 'step-desc bad';
-    $('installDesc').textContent = '먼저 설치를 마쳐야 로그인할 수 있습니다.';
+    $('installDesc').textContent = T('su.loginNeedInstall');
     return;
   }
   const r = await api.login(current);
@@ -145,34 +191,35 @@ $('checkBtn').addEventListener('click', async () => {
   const li = $('stepCheck');
   setStep(li, 'busy');
   $('checkBtn').disabled = true;
-  $('checkBtn').textContent = '확인하는 중';
+  $('checkBtn').textContent = T('su.checking');
   $('checkDesc').className = 'step-desc';
-  $('checkDesc').textContent = '답을 기다리고 있습니다. 10초쯤 걸립니다.';
+  $('checkDesc').textContent = T('su.checkWait');
   const r = await api.check(current);
   busy.check = false;
   $('checkBtn').disabled = false;
-  $('checkBtn').textContent = '확인하기';
+  $('checkBtn').textContent = T('su.checkBtn');
   if (r.ok) {
     setStep(li, 'done');
     await finish();
   } else {
     setStep(li, '');
     $('checkDesc').className = 'step-desc bad';
-    // 로그인이 안 된 경우가 가장 흔하다
-    $('checkDesc').textContent = `연결되지 않았습니다. 로그인을 마쳤는지 확인하고 다시 누르세요. (${shorten(r.error)})`;
+    // Not being signed in is the most common cause
+    $('checkDesc').textContent = T('su.checkFail', { detail: shorten(r.error) });
   }
 });
 
-const shorten = (s) => String(s || '').split('\n').filter(Boolean).slice(-1)[0]?.slice(0, 140) || '원인을 알 수 없음';
+const shorten = (s) => String(s || '').split('\n').filter(Boolean).slice(-1)[0]?.slice(0, 140) || T('su.unknownCause');
 
-// ---------- 3-2. API 키 ----------
+// ---------- 3-2. API key ----------
+function paintApiIdle() {
+  if (busy.key || $('keyMsg').classList.contains('bad')) return;
+  $('keyMsg').textContent = agents[current].hasKey ? T('su.keyExists') : '';
+}
 function resetApi() {
-  const a = agents[current];
-  $('apiLead').textContent = `${a.keyPage.company}에서 API 키를 만들어 아래에 붙여 넣으세요. 키가 맞는지 짧은 질문으로 확인한 뒤 저장합니다.`;
-  $('keyPage').textContent = `${a.keyPage.company}에서 키 만들기 ↗`;
   $('keyInput').value = '';
-  $('keyMsg').textContent = a.hasKey ? '이미 저장된 키가 있습니다. 새 키를 넣으면 바뀝니다.' : '';
   $('keyMsg').className = 'msg';
+  paintApiIdle();
   setTimeout(() => $('keyInput').focus(), 50);
 }
 $('keyPage').addEventListener('click', () => api.openExternal(agents[current].keyPage.url));
@@ -183,7 +230,7 @@ $('keyBtn').addEventListener('click', async () => {
   busy.key = true;
   $('keyBtn').disabled = true;
   $('keyMsg').className = 'msg';
-  $('keyMsg').textContent = '키를 확인하고 있습니다.';
+  $('keyMsg').textContent = T('su.keyChecking');
   const r = await api.saveKey(current, $('keyInput').value);
   busy.key = false;
   $('keyBtn').disabled = false;
@@ -197,18 +244,19 @@ $('keyBtn').addEventListener('click', async () => {
   }
 });
 
-// ---------- 4. 완료 ----------
+// ---------- 4. Done ----------
 async function finish() {
   const r = await api.finish(current, mode);
-  $('hotkeyKbd').textContent = r.hotkey || hotkey;
+  hotkey = r.hotkey || hotkey;
+  paintDone1();
   show('done');
 }
 $('startBtn').addEventListener('click', () => api.close());
 
-// ---------- 시작 ----------
+// ---------- Start ----------
 api.status().then((s) => {
   agents = s.agents;
   hotkey = s.hotkey;
-  renderCards();
+  paintLanguage(s.language);
   show('pick');
 });
