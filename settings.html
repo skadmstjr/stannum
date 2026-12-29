@@ -11,6 +11,7 @@
   <header>
     <span class="mark">※</span>
     <h1>Stannum 설정</h1>
+    <span class="version" id="version"></span>
   </header>
 
   <section>
@@ -26,6 +27,22 @@
       <span class="help" id="agentHelp">질문을 받을 AI를 고르세요. 입력 바에서 질문마다 바꿀 수도 있습니다.</span>
     </div>
     <div class="field">
+      <span class="label">연결 방식</span>
+      <div class="seg" id="connSeg">
+        <button type="button" data-mode="cli">구독 계정</button>
+        <button type="button" data-mode="api">API 키</button>
+      </div>
+      <span class="help" id="connHelp"></span>
+    </div>
+    <div class="field" id="keyField" hidden>
+      <span class="label">API 키</span>
+      <div class="model-row">
+        <input id="keyInput" type="password" spellcheck="false" autocomplete="off">
+        <button id="keyClear" class="ghost" type="button">지우기</button>
+      </div>
+      <span class="help">키는 이 컴퓨터에만 윈도우 암호화로 잠가서 저장합니다. <button id="keyPage" class="inline-link" type="button"></button></span>
+    </div>
+    <div class="field">
       <span class="label">모델</span>
       <div class="model-row">
         <select id="modelSel"></select>
@@ -33,7 +50,7 @@
       </div>
       <span class="help">고른 AI가 쓸 모델입니다. 빠른 모델일수록 답이 빨리 오고, 깊은 모델일수록 꼼꼼합니다.</span>
     </div>
-    <details class="field more">
+    <details class="field more" id="pathField">
       <summary>실행 경로</summary>
       <input id="agentPath" type="text" spellcheck="false">
       <span class="help">고른 AI 도구의 실행 파일입니다. 보통은 그대로 두면 됩니다.</span>
@@ -67,6 +84,10 @@
       <input id="autoSpeak" type="checkbox">
       <span>답변이 끝나면 소리 내어 읽기</span>
     </label>
+    <label class="field check">
+      <input id="launchAtLogin" type="checkbox">
+      <span>윈도우를 켜면 Stannum도 함께 켜기</span>
+    </label>
     <div class="field">
       <span class="label">주변 캡처 크기</span>
       <div class="size">
@@ -90,6 +111,7 @@
 
   <footer>
     <button id="quit" class="ghost" type="button">Stannum 끄기</button>
+    <button id="openSetup" class="ghost" type="button">시작 도우미</button>
     <span id="status"></span>
     <button id="save" class="primary" type="button">저장</button>
   </footer>

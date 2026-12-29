@@ -1,15 +1,19 @@
 // Stannum — 메인 프로세스
-// 단축키 → 화면 캡처 → 오버레이에서 지점 선택 → (글자 인식) → Claude Code(-p) 호출 → 주석·형광펜 표시
+// 단축키 → 화면 캡처 → 오버레이에서 지점 선택 → (글자 인식) → AI 호출(CLI 또는 API 키) → 주석·형광펜 표시
 
 const {
   app, BrowserWindow, globalShortcut, screen, desktopCapturer,
-  ipcMain, Tray, Menu, nativeImage, clipboard, dialog,
+  ipcMain, Tray, Menu, nativeImage, clipboard, dialog, safeStorage, shell,
 } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const os = require('os');
 const { spawn, exec } = require('child_process');
-const { AGENTS, runAgent, detectInstalled, imageHint, attachHint } = require('./agents');
+const { AGENTS, runAgent, detectInstalled, imageHint, attachHint, resolveExe, installAgent, openLogin, checkAgent } = require('./agents');
+const { API_MODELS, KEY_PAGES, runApi, testKey } = require('./apiAgents');
+
+// 설치판에서는 앱 파일이 읽기 전용 묶음(app.asar)에 들어간다. 바깥에서 실행해야 하는 파일은 풀어 둔 자리를 쓴다
+const unpacked = (p) => p.replace(`app.asar${path.sep}`, `app.asar.unpacked${path.sep}`);
 
 const DEFAULT_CONFIG = {
   hotkey: 'Alt+Q',
@@ -18,9 +22,14 @@ const DEFAULT_CONFIG = {
   highlight: true,
   webSearch: true,
   askScope: 'around',
-  configVersion: 2,
+  configVersion: 3,
+  setupDone: false,
+  launchAtLogin: true,
   agent: 'claude',
+  connect: { claude: 'cli', codex: 'cli', gemini: 'cli' }, // cli: 설치한 도구(구독) · api: API 키
   models: { claude: '', codex: '', gemini: '' },
+  apiModels: { claude: '', codex: '', gemini: '' },
+  keys: {}, // 윈도우 암호화(DPAPI)로 잠근 API 키. 화면 쪽으로는 절대 보내지 않는다
   paths: { claude: 'claude', codex: 'codex', gemini: 'agy' },
   aroundSize: { width: 900, height: 560 },
   presets: [
@@ -34,12 +43,13 @@ const DEFAULT_CONFIG = {
 };
 
 const CAPTURE_DIR = path.join(os.tmpdir(), 'stannum');
-const LOG_FILE = path.join(__dirname, 'stannum-log.txt');
+// 기록 파일은 설정과 같은 폴더(%APPDATA%\\Stannum)에 둔다. 설치판의 앱 폴더는 쓸 수 없다
+const LOG_FILE = path.join(app.isPackaged ? app.getPath('userData') : __dirname, 'stannum-log.txt');
 
 // 문제가 생겼을 때 원인을 볼 수 있도록 앱 폴더에 기록을 남긴다
 function log(...parts) {
   const line = parts.map((p) => (p instanceof Error ? p.stack : typeof p === 'string' ? p : JSON.stringify(p))).join(' ');
-  try { fs.appendFileSync(LOG_FILE, `[${new Date().toLocaleString('ko-KR')}] ${line}\n`, 'utf8'); } catch { /* 무시 */ }
+  try { fs.mkdirSync(path.dirname(LOG_FILE), { recursive: true }); fs.appendFileSync(LOG_FILE, `[${new Date().toLocaleString('ko-KR')}] ${line}\n`, 'utf8'); } catch { /* 무시 */ }
 }
 process.on('uncaughtException', (e) => log('오류', e));
 process.on('unhandledRejection', (e) => log('오류(비동기)', e));
@@ -83,6 +93,11 @@ function loadConfig() {
     // 예전 설정(Claude 하나만 쓰던 때)의 모델·실행 경로를 새 형식으로 옮긴다
     c.models = { ...DEFAULT_CONFIG.models, ...(raw.models || {}) };
     c.paths = { ...DEFAULT_CONFIG.paths, ...(raw.paths || {}) };
+    c.connect = { ...DEFAULT_CONFIG.connect, ...(raw.connect || {}) };
+    c.apiModels = { ...DEFAULT_CONFIG.apiModels, ...(raw.apiModels || {}) };
+    c.keys = { ...(raw.keys || {}) };
+    // 시작 도우미가 생기기 전부터 쓰던 사람은 이미 설정을 마친 것으로 본다
+    if (raw.setupDone === undefined) c.setupDone = true;
     if (!raw.models && raw.model) c.models.claude = raw.model;
     if (!raw.paths && raw.claudePath) c.paths.claude = raw.claudePath;
     if (!AGENTS[c.agent]) c.agent = 'claude';
@@ -98,7 +113,9 @@ function loadConfig() {
     // 형광펜 기능이 생기기 전 설정에는 '핵심' 기능을 하나 붙여 준다
     if (!raw.configVersion || raw.configVersion < 2) {
       if (!c.presets.some((p) => p.id === 'p6')) c.presets.push(structuredClone(DEFAULT_CONFIG.presets.find((p) => p.id === 'p6')));
-      c.configVersion = 2;
+    }
+    if (!raw.configVersion || raw.configVersion < 3) {
+      c.configVersion = 3;
       try { saveConfig(c); } catch { /* 무시 */ }
     }
     return c;
@@ -110,6 +127,27 @@ function loadConfig() {
 function saveConfig(c) {
   fs.mkdirSync(path.dirname(configPath()), { recursive: true });
   fs.writeFileSync(configPath(), JSON.stringify(c, null, 2), 'utf8');
+}
+
+// ---------- API 키 ----------
+function getKey(id) {
+  const v = config.keys && config.keys[id];
+  if (!v) return '';
+  try { return safeStorage.decryptString(Buffer.from(v, 'base64')); } catch { return ''; }
+}
+function setKey(id, key) {
+  if (!safeStorage.isEncryptionAvailable()) throw new Error('이 컴퓨터에서는 키를 안전하게 저장할 수 없습니다.');
+  config.keys = { ...(config.keys || {}), [id]: safeStorage.encryptString(key).toString('base64') };
+}
+
+// AI마다 지금 쓸 수 있는지: 고른 연결 방식에 맞게 도구가 깔렸거나 키가 있어야 한다
+function agentStatus() {
+  return Object.fromEntries(Object.keys(AGENTS).map((id) => {
+    const installed = installedCache ? installedCache[id] === true : false;
+    const hasKey = !!(config.keys && config.keys[id]);
+    const mode = config.connect[id] === 'api' ? 'api' : 'cli';
+    return [id, { installed, hasKey, mode, ready: mode === 'api' ? hasKey : installed }];
+  }));
 }
 
 function registerHotkey(accel) {
@@ -156,6 +194,7 @@ function createOverlay() {
 
   // 화면 파일을 고치면 앱을 껐다 켜지 않아도 바로 반영되게 한다
   let reloadTimer;
+  if (app.isPackaged) return;
   try {
     fs.watch(__dirname, (_ev, name) => {
       if (!name || !/^overlay\.(css|js|html)$/.test(name)) return;
@@ -254,7 +293,10 @@ async function startAsk() {
       highlight: config.highlight !== false,
       askScope: config.askScope,
       agent: config.agent,
-      agents: Object.entries(AGENTS).map(([id, a]) => ({ id, label: a.label, installed: installedCache ? installedCache[id] !== false : true })),
+      agents: (() => {
+        const st = agentStatus();
+        return Object.entries(AGENTS).map(([id, a]) => ({ id, label: a.label, installed: st[id].ready }));
+      })(),
       screen: { w: display.bounds.width, h: display.bounds.height },
       cursor: { x: point.x - display.bounds.x, y: point.y - display.bounds.y },
     });
@@ -303,7 +345,7 @@ const SOURCE_RULE = [
   '- 답 본문에는 줄 번호를 언급하지 마세요.',
 ].join('\n');
 
-function buildPrompt(agent, task, file, px, py, scope, attachments = [], ocrLines = []) {
+function buildPrompt(agent, task, file, px, py, scope, attachments = [], ocrLines = [], mode = 'cli') {
   const target = scope === 'screen'
     ? '화면 전체가 질문의 대상입니다. 가리킨 지점은 참고만 하세요.'
     : '가리킨 지점 바로 주변의 내용이 질문의 대상입니다.';
@@ -311,13 +353,13 @@ function buildPrompt(agent, task, file, px, py, scope, attachments = [], ocrLine
     task,
     '',
     '[화면 정보]',
-    imageHint(agent, file),
+    mode === 'api' ? '- 캡처 이미지: 이 메시지에 첨부된 첫 번째 이미지' : imageHint(agent, file),
     `- 사용자가 가리킨 지점: 이미지 기준 가로 ${px}px, 세로 ${py}px`,
     `- ${target}`,
   ];
   if (attachments.length) {
     lines.push('', '[첨부 파일] 사용자가 함께 보낸 파일입니다. 열어서 질문에 참고하세요.');
-    for (const a of attachments) lines.push(`- ${attachHint(agent, a.file)} (원래 이름: ${a.name})`);
+    for (const a of attachments) lines.push(mode === 'api' ? `- ${a.name} (이 메시지에 함께 첨부)` : `- ${attachHint(agent, a.file)} (원래 이름: ${a.name})`);
   }
   if (ocrLines.length) {
     lines.push('', '[화면 글자] 캡처 이미지에서 읽어 낸 글자를 줄 단위로 번호를 붙인 것입니다. 글자 인식이라 조금 틀릴 수 있으니 이미지와 함께 보세요.');
@@ -336,7 +378,7 @@ const OCR_MAX_LINES = 150;
 function runOcr(pngPath) {
   return new Promise((resolve) => {
     if (process.platform !== 'win32') { resolve(null); return; }
-    const script = path.join(__dirname, 'ocr.ps1');
+    const script = unpacked(path.join(__dirname, 'ocr.ps1'));
     const child = spawn('powershell', ['-NoProfile', '-NoLogo', '-ExecutionPolicy', 'Bypass', '-File', script, '-Path', pngPath], { windowsHide: true });
     const out = [];
     child.stdout.on('data', (d) => out.push(d));
@@ -442,8 +484,21 @@ function killTree(child) {
 }
 
 // 고른 AI 도구로 질문을 보낸다 (도구별 실행 방식은 agents.js)
-const sessionAgents = new Map(); // sessionId → 그 대화를 시작한 도구
-function callAgent(agent, prompt, sessionId, onEvent, images = []) {
+const sessionAgents = new Map(); // sessionId → { agent, mode } 그 대화를 시작한 도구와 방식
+function callAgent(agent, prompt, sessionId, onEvent, images = [], attachments = [], modeOverride) {
+  const mode = modeOverride || (config.connect[agent] === 'api' ? 'api' : 'cli');
+  if (mode === 'api') {
+    log('AI', agent, 'API', config.apiModels[agent] || '기본 모델', sessionId ? '이어서' : '새 대화');
+    return runApi(agent, {
+      prompt,
+      sessionId,
+      model: config.apiModels[agent] || '',
+      key: getKey(agent),
+      webSearch: config.webSearch,
+      first: sessionId ? null : { dir: CAPTURE_DIR, images, attachments },
+      log,
+    }, onEvent);
+  }
   log('AI', agent, config.models[agent] || '기본 모델', sessionId ? '이어서' : '새 대화');
   return runAgent(agent, {
     prompt,
@@ -549,11 +604,18 @@ ipcMain.handle('ask', async (e, req) => {
 
   log('질문', preset ? preset.name : question, file, attached.list.length ? `첨부 ${attached.list.length}개` : '');
   const agent = AGENTS[req.agent] ? req.agent : config.agent;
-  const prompt = buildPrompt(agent, task, file, px, py, scope, attached.list, ocrLines);
-  // Codex는 이미지를 -i로 따로 붙인다 (첨부한 그림 파일도 함께)
-  const images = [file, ...attached.list.filter((a) => /\.(png|jpe?g|gif|webp|bmp)$/i.test(a.file)).map((a) => a.file)];
-  const raw = await callAgent(agent, prompt, null, streamTo(e.sender, req.reqId), images);
-  if (raw.sessionId) sessionAgents.set(raw.sessionId, agent);
+  const mode = config.connect[agent] === 'api' ? 'api' : 'cli';
+  const prompt = buildPrompt(agent, task, file, px, py, scope, attached.list, ocrLines, mode);
+  let raw;
+  if (mode === 'api') {
+    // API는 캡처를 첫 이미지로, 첨부는 형식에 맞게(이미지·PDF·글) 함께 보낸다
+    raw = await callAgent(agent, prompt, null, streamTo(e.sender, req.reqId), [file], attached.list);
+  } else {
+    // Codex는 이미지를 -i로 따로 붙인다 (첨부한 그림 파일도 함께)
+    const images = [file, ...attached.list.filter((a) => /\.(png|jpe?g|gif|webp|bmp)$/i.test(a.file)).map((a) => a.file)];
+    raw = await callAgent(agent, prompt, null, streamTo(e.sender, req.reqId), images);
+  }
+  if (raw.sessionId) sessionAgents.set(raw.sessionId, { agent, mode });
   let result = raw;
   if (!raw.error) {
     const src = extractSources(raw.text || '', ocrLines);
@@ -570,9 +632,9 @@ ipcMain.handle('follow-up', async (e, req) => {
   if (!question) return { error: '질문을 입력하세요.' };
   const ocrLines = sessionLines.get(req.sessionId) || [];
   const rule = ocrLines.length ? `\n\n${SOURCE_RULE}\n(줄 번호는 처음에 준 [화면 글자] 목록 기준입니다)` : '';
-  const agent = sessionAgents.get(req.sessionId) || config.agent;
-  const raw = await callAgent(agent, `${question}${rule}\n\n${answerStyle()}`, req.sessionId, streamTo(e.sender, req.reqId));
-  if (raw.sessionId) sessionAgents.set(raw.sessionId, agent);
+  const prev = sessionAgents.get(req.sessionId) || { agent: config.agent };
+  const raw = await callAgent(prev.agent, `${question}${rule}\n\n${answerStyle()}`, req.sessionId, streamTo(e.sender, req.reqId), [], [], prev.mode);
+  if (raw.sessionId) sessionAgents.set(raw.sessionId, prev);
   if (raw.error) return raw;
   const src = extractSources(raw.text || '', ocrLines);
   if (raw.sessionId && ocrLines.length) sessionLines.set(raw.sessionId, ocrLines);
@@ -686,10 +748,22 @@ ipcMain.handle('refind-highlights', async (_e, { texts }) => {
   return found;
 });
 
+// 화면 쪽으로 보내는 설정에는 키를 넣지 않는다 (있는지 여부만)
+function publicConfig() {
+  const { keys, ...rest } = config;
+  return { ...rest, hasKeys: Object.fromEntries(Object.keys(AGENTS).map((id) => [id, !!(keys && keys[id])])) };
+}
+function agentInfo() {
+  const st = agentStatus();
+  return Object.fromEntries(Object.entries(AGENTS).map(([id, a]) => [id, {
+    label: a.label, product: a.product, models: a.models, apiModels: API_MODELS[id],
+    keyPage: KEY_PAGES[id], ...st[id],
+  }]));
+}
+
 ipcMain.handle('get-config', async () => {
   installedCache = await detectInstalled(config.paths);
-  const agents = Object.fromEntries(Object.entries(AGENTS).map(([id, a]) => [id, { label: a.label, product: a.product, models: a.models, installed: installedCache[id] }]));
-  return { config, defaults: DEFAULT_CONFIG, agents };
+  return { config: publicConfig(), defaults: { ...DEFAULT_CONFIG, keys: undefined }, agents: agentInfo(), version: app.getVersion() };
 });
 
 ipcMain.handle('save-config', (_e, next) => {
@@ -711,8 +785,16 @@ ipcMain.handle('save-config', (_e, next) => {
     highlight: next.highlight !== false,
     webSearch: next.webSearch !== false,
     askScope: next.askScope === 'screen' ? 'screen' : 'around',
-    configVersion: 2,
+    configVersion: 3,
+    setupDone: config.setupDone,
+    launchAtLogin: next.launchAtLogin !== false,
     agent: AGENTS[next.agent] ? next.agent : 'claude',
+    connect: Object.fromEntries(Object.keys(AGENTS).map((id) => [id, (next.connect || {})[id] === 'api' ? 'api' : 'cli'])),
+    apiModels: Object.fromEntries(Object.keys(AGENTS).map((id) => {
+      const v = String((next.apiModels || {})[id] || '').trim();
+      return [id, /^[\w.\-:\[\]]*$/.test(v) ? v : ''];
+    })),
+    keys: { ...(config.keys || {}) },
     models: Object.fromEntries(Object.keys(AGENTS).map((id) => {
       const v = String((next.models || {})[id] || '').trim();
       return [id, /^[\w.\-:\[\]]*$/.test(v) ? v : ''];
@@ -730,17 +812,129 @@ ipcMain.handle('save-config', (_e, next) => {
     return { ok: false, error: `${candidate.hotkey}는 등록할 수 없습니다. 다른 프로그램이 쓰고 있거나 형식이 맞지 않습니다.` };
   }
 
+  // 새로 넣은 키는 암호화해서 저장하고, 지우기를 누른 키는 뺀다
+  const prevKeys = config.keys;
   config = candidate;
+  try {
+    for (const [id, k] of Object.entries(next.newKeys || {})) {
+      if (AGENTS[id] && String(k || '').trim()) setKey(id, String(k).trim());
+    }
+  } catch (e) {
+    config.keys = prevKeys;
+    return { ok: false, error: e.message };
+  }
+  for (const id of Array.isArray(next.clearKeys) ? next.clearKeys : []) if (config.keys) delete config.keys[id];
   saveConfig(config);
+  applyLoginItem();
   if (tray) tray.setToolTip(`Stannum · ${config.hotkey}`);
-  return { ok: true, config };
+  return { ok: true, config: publicConfig(), agents: agentInfo() };
 });
+
+// ---------- 시작 도우미 ----------
+let setupWin = null;
+function openSetup() {
+  if (setupWin && !setupWin.isDestroyed()) { setupWin.show(); setupWin.focus(); return; }
+  setupWin = new BrowserWindow({
+    width: 600,
+    height: 700,
+    resizable: false,
+    maximizable: false,
+    title: 'Stannum 시작하기',
+    autoHideMenuBar: true,
+    icon: path.join(__dirname, 'icon.png'),
+    webPreferences: { preload: path.join(__dirname, 'setup-preload.js'), contextIsolation: true, nodeIntegration: false },
+  });
+  setupWin.loadFile('setup.html');
+}
+
+ipcMain.on('open-setup', openSetup);
+ipcMain.handle('setup-status', async () => {
+  installedCache = await detectInstalled(config.paths);
+  return { agents: agentInfo(), hotkey: config.hotkey, agent: config.agent };
+});
+ipcMain.handle('setup-install', async (e, id) => {
+  if (!AGENTS[id]) return { ok: false, error: '알 수 없는 AI입니다.' };
+  log('설치 시작', id);
+  const r = await installAgent(id, (line) => { if (!e.sender.isDestroyed()) e.sender.send('setup-line', line); });
+  log('설치 결과', id, r);
+  if (r.ok) {
+    config.paths[id] = r.path;
+    installedCache = { ...(installedCache || {}), [id]: true };
+    saveConfig(config);
+  }
+  return r;
+});
+ipcMain.handle('setup-login', async (_e, id) => {
+  if (!AGENTS[id]) return { ok: false };
+  const p = await resolveExe(id, config.paths[id]);
+  if (p) { config.paths[id] = p; saveConfig(config); }
+  return { ok: openLogin(id, p || config.paths[id]) };
+});
+ipcMain.handle('setup-check', async (_e, id) => {
+  if (!AGENTS[id]) return { ok: false, error: '알 수 없는 AI입니다.' };
+  const p = await resolveExe(id, config.paths[id]);
+  if (!p) return { ok: false, error: `${AGENTS[id].product}가 아직 설치되지 않았습니다.` };
+  config.paths[id] = p;
+  const r = await checkAgent(id, p, log);
+  log('연결 확인', id, r.ok ? '성공' : r.error);
+  return r;
+});
+ipcMain.handle('setup-key', async (_e, { id, key }) => {
+  if (!AGENTS[id]) return { ok: false, error: '알 수 없는 AI입니다.' };
+  const k = String(key || '').trim();
+  if (!k) return { ok: false, error: '키를 붙여 넣으세요.' };
+  const r = await testKey(id, k, config.apiModels[id] || '');
+  log('API 키 확인', id, r.ok ? '성공' : r.error);
+  if (!r.ok) return r;
+  try { setKey(id, k); } catch (err) { return { ok: false, error: err.message }; }
+  saveConfig(config);
+  return { ok: true };
+});
+ipcMain.handle('setup-finish', (_e, { id, mode }) => {
+  if (AGENTS[id]) {
+    config.agent = id;
+    config.connect[id] = mode === 'api' ? 'api' : 'cli';
+  }
+  config.setupDone = true;
+  saveConfig(config);
+  log('시작 도우미 완료', id, mode);
+  return { ok: true, hotkey: config.hotkey };
+});
+ipcMain.on('open-external', (_e, url) => {
+  // 키 발급 페이지 같은 정해 둔 주소만 연다
+  const allowed = Object.values(KEY_PAGES).map((k) => k.url).concat(['https://github.com/skadmstjr/stannum']);
+  if (allowed.includes(url)) shell.openExternal(url);
+});
+ipcMain.on('setup-close', () => { if (setupWin && !setupWin.isDestroyed()) setupWin.close(); });
+
+// ---------- 윈도우 시작 시 실행 · 자동 업데이트 (설치판에서만) ----------
+function applyLoginItem() {
+  if (!app.isPackaged || process.platform !== 'win32') return;
+  app.setLoginItemSettings({ openAtLogin: config.launchAtLogin !== false });
+}
+function checkForUpdates() {
+  if (!app.isPackaged) return;
+  try {
+    const { autoUpdater } = require('electron-updater');
+    autoUpdater.logger = { info: (m) => log('업데이트', m), warn: (m) => log('업데이트 경고', m), error: (m) => log('업데이트 오류', m), debug: () => {} };
+    autoUpdater.on('update-downloaded', (info) => {
+      log('업데이트 받음', info.version);
+      if (tray && process.platform === 'win32') {
+        tray.displayBalloon({ title: `Stannum ${info.version} 준비됨`, content: '다음에 Stannum을 다시 켤 때 새 버전이 적용됩니다.' });
+      }
+    });
+    autoUpdater.checkForUpdates().catch((e) => log('업데이트 확인 실패', e));
+    setInterval(() => autoUpdater.checkForUpdates().catch(() => {}), 6 * 60 * 60 * 1000);
+  } catch (e) {
+    log('업데이트 기능을 불러오지 못함', e);
+  }
+}
 
 // ---------- 앱 ----------
 if (!app.requestSingleInstanceLock()) {
   app.quit();
 } else {
-  app.on('second-instance', openSettings);
+  app.on('second-instance', () => (config && !config.setupDone ? openSetup() : openSettings()));
 
   app.whenReady().then(() => {
     log('시작', `electron ${process.versions.electron}`);
@@ -751,7 +945,12 @@ if (!app.requestSingleInstanceLock()) {
     createOverlay();
     createTray();
 
-    if (!registerHotkey(config.hotkey)) {
+    applyLoginItem();
+    checkForUpdates();
+    if (!config.setupDone) {
+      registerHotkey(config.hotkey);
+      openSetup();
+    } else if (!registerHotkey(config.hotkey)) {
       openSettings();
     } else if (process.platform === 'win32') {
       tray.displayBalloon({

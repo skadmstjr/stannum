@@ -19,6 +19,8 @@ contextBridge.exposeInMainWorld('stannum', {
   refindHighlights: (texts) => ipcRenderer.invoke('refind-highlights', { texts }),
   onHighlightsStale: (cb) => ipcRenderer.on('highlights-stale', (_e, d) => cb(d)),
   openSettings: () => ipcRenderer.send('open-settings'),
+  openSetup: () => ipcRenderer.send('open-setup'),
+  openExternal: (url) => ipcRenderer.send('open-external', url),
   quit: () => ipcRenderer.send('quit'),
   getConfig: () => ipcRenderer.invoke('get-config'),
   saveConfig: (c) => ipcRenderer.invoke('save-config', c),

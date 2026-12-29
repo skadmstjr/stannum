@@ -1,15 +1,84 @@
 {
   "name": "stannum",
   "productName": "Stannum",
-  "version": "0.1.0",
+  "version": "1.0.0",
   "description": "Press a hotkey, click anywhere on screen, and get an AI annotation right there.",
+  "author": "skadmstjr",
   "license": "MIT",
   "main": "main.js",
   "private": true,
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/skadmstjr/stannum.git"
+  },
   "scripts": {
-    "start": "electron ."
+    "start": "electron .",
+    "dist": "electron-builder --win --publish never",
+    "release": "electron-builder --win --publish always"
+  },
+  "dependencies": {
+    "electron-updater": "^6.8.11"
   },
   "devDependencies": {
-    "electron": ">=33.0.0"
+    "electron": "^45.8.2",
+    "electron-builder": "^26.18.0"
+  },
+  "build": {
+    "appId": "io.github.skadmstjr.stannum",
+    "productName": "Stannum",
+    "copyright": "© skadmstjr · MIT License",
+    "files": [
+      "main.js",
+      "agents.js",
+      "apiAgents.js",
+      "preload.js",
+      "setup-preload.js",
+      "overlay.html",
+      "overlay.css",
+      "overlay.js",
+      "settings.html",
+      "settings.css",
+      "settings.js",
+      "setup.html",
+      "setup.css",
+      "setup.js",
+      "ocr.ps1",
+      "icon.png",
+      "icon.ico",
+      "fonts/**/*",
+      "LICENSE"
+    ],
+    "asarUnpack": [
+      "ocr.ps1"
+    ],
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "icon": "icon.ico",
+      "artifactName": "Stannum-Setup-${version}.${ext}"
+    },
+    "nsis": {
+      "oneClick": true,
+      "perMachine": false,
+      "createDesktopShortcut": "always",
+      "createStartMenuShortcut": true,
+      "shortcutName": "Stannum",
+      "runAfterFinish": true,
+      "deleteAppDataOnUninstall": false
+    },
+    "publish": [
+      {
+        "provider": "github",
+        "owner": "skadmstjr",
+        "repo": "stannum",
+        "releaseType": "release"
+      }
+    ]
   }
 }

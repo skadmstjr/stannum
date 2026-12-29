@@ -6,6 +6,7 @@
 // 세 도구 모두 사용자가 이미 쓰는 계정(구독)으로 로그인한 CLI를 그대로 부른다.
 
 const { spawn, exec } = require('child_process');
+const path = require('path');
 
 // 모델 목록: 맨 위는 늘 '기본값'. 버전이 바뀌어도 통하는 별칭을 우선 쓴다.
 const AGENTS = {
@@ -282,4 +283,84 @@ function runAgent(agent, { prompt, sessionId, model, path: exePath, webSearch, i
   });
 }
 
-module.exports = { AGENTS, runAgent, detectInstalled, imageHint, attachHint };
+// ---------- 시작 도우미: 설치·로그인·연결 확인 ----------
+// 각 회사의 공식 설치 스크립트 (관리자 권한 없이 사용자 폴더에 설치된다)
+const INSTALL = {
+  claude: 'irm https://claude.ai/install.ps1 | iex',
+  codex: 'irm https://chatgpt.com/codex/install.ps1 | iex',
+  gemini: 'irm https://antigravity.google/cli/install.ps1 | iex',
+};
+// 로그인은 본인이 브라우저에서 해야 하므로, 로그인 화면이 뜨는 명령을 새 창으로 연다
+const LOGIN = { claude: 'claude', codex: 'codex login', gemini: 'agy' };
+
+// 설치 직후 PATH에 아직 안 잡혔을 때 찾아볼 자리
+function candidatePaths(id) {
+  const home = require('os').homedir();
+  const local = process.env.LOCALAPPDATA || path.join(home, 'AppData', 'Local');
+  const exe = AGENTS[id].exe + (process.platform === 'win32' ? '.exe' : '');
+  return [
+    path.join(home, '.local', 'bin', exe),
+    path.join(home, `.${id === 'gemini' ? 'antigravity' : id}`, 'bin', exe),
+    path.join(local, 'Programs', AGENTS[id].exe, exe),
+    path.join(local, 'Microsoft', 'WinGet', 'Links', exe),
+  ];
+}
+
+// 실행 파일 위치를 찾는다. PATH에 있으면 이름 그대로, 아니면 전체 경로, 없으면 ''
+async function resolveExe(id, configured) {
+  await refreshPath();
+  const name = configured || AGENTS[id].exe;
+  const found = await detectInstalled({ [id]: name });
+  if (found[id]) return name;
+  const hit = candidatePaths(id).find((p) => { try { return require('fs').statSync(p).isFile(); } catch { return false; } });
+  return hit || '';
+}
+
+// 설치 스크립트를 숨긴 PowerShell로 돌리고, 출력은 onLine으로 흘린다
+function installAgent(id, onLine = () => {}) {
+  return new Promise((resolve) => {
+    if (!INSTALL[id] || process.platform !== 'win32') { resolve({ ok: false, error: '이 컴퓨터에서는 자동 설치를 할 수 없습니다.' }); return; }
+    const child = spawn('powershell', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-Command',
+      `[Console]::OutputEncoding=[Text.Encoding]::UTF8; ${INSTALL[id]}`], { windowsHide: true });
+    const feed = (d) => String(d).replace(/\x1b\[[0-9;?]*[A-Za-z]/g, '').split(/\r?\n|\r/).map((l) => l.trim()).filter(Boolean).forEach(onLine);
+    child.stdout.on('data', feed);
+    child.stderr.on('data', feed);
+    const timer = setTimeout(() => killTree(child), 10 * 60 * 1000);
+    child.on('error', (e) => { clearTimeout(timer); resolve({ ok: false, error: e.message }); });
+    child.on('close', async (code) => {
+      clearTimeout(timer);
+      const where = await resolveExe(id);
+      resolve(where ? { ok: true, path: where } : { ok: false, error: `설치를 마치지 못했습니다 (종료 코드 ${code}). 인터넷 연결을 확인하고 다시 시도하세요.` });
+    });
+  });
+}
+
+// 로그인 창: 새 PowerShell 창에서 로그인 명령을 실행한다 (최신 PATH를 다시 읽고 실행)
+function openLogin(id, exePath) {
+  if (process.platform !== 'win32') return false;
+  const cmd = LOGIN[id].replace(/^\S+/, (exe) => {
+    const p = exePath || exe;
+    return /[\\/]/.test(p) ? `& '${p.replace(/'/g, "''")}'` : p;
+  });
+  const ps = "$env:Path=[Environment]::GetEnvironmentVariable('Path','Machine')+';'+[Environment]::GetEnvironmentVariable('Path','User'); "
+    + `Write-Host '브라우저가 열리면 로그인하세요. 로그인이 끝나면 이 창을 닫고 Stannum으로 돌아가세요.' -ForegroundColor Cyan; ${cmd}`;
+  // detached로 띄우면 윈도우가 따로 콘솔 창을 만들어 준다
+  spawn('powershell', ['-NoExit', '-NoProfile', '-ExecutionPolicy', 'Bypass', '-Command', ps],
+    { detached: true, stdio: 'ignore', windowsHide: false }).unref();
+  return true;
+}
+
+// 실제로 짧은 질문을 보내 로그인까지 되었는지 확인한다
+async function checkAgent(id, exePath, log) {
+  const r = await runAgent(id, {
+    prompt: '연결 확인입니다. OK라고만 답하세요.',
+    path: exePath,
+    cwd: require('os').tmpdir(),
+    webSearch: false,
+    log,
+  });
+  if (r.error) return { ok: false, error: r.error };
+  return { ok: true };
+}
+
+module.exports = { AGENTS, runAgent, detectInstalled, imageHint, attachHint, refreshPath, resolveExe, installAgent, openLogin, checkAgent };

@@ -1,0 +1,25 @@
+# v로 시작하는 태그(예: v1.0.0)를 올리면 윈도우 설치 파일을 만들어 Releases에 올린다.
+# 설치된 앱은 이 Releases를 보고 스스로 업데이트한다.
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
