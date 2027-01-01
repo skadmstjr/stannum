@@ -873,6 +873,13 @@ function openSetup() {
 }
 
 ipcMain.on('open-setup', openSetup);
+// "Sign in again" button on an answer whose AI tool was signed out
+ipcMain.handle('relogin', async (_e, id) => {
+  if (!AGENTS[id]) return { ok: false };
+  const p = await resolveExe(id, config.paths[id]);
+  log('Sign in again', id);
+  return { ok: openLogin(id, p || config.paths[id]) };
+});
 ipcMain.handle('setup-status', async () => {
   installedCache = await detectInstalled(config.paths);
   return { agents: agentInfo(), hotkey: config.hotkey, agent: config.agent, language: config.language };

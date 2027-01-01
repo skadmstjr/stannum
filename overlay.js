@@ -746,6 +746,7 @@ function finishTurn(ann, turn, res) {
     }
   } else {
     turn.error = (res && res.error) || T('ov.unknownError');
+    turn.needLogin = res && res.needLogin;
   }
   turn.done = true;
   tick();
@@ -759,6 +760,17 @@ function renderTurn(turn) {
     const e = el('div', 'error');
     e.textContent = turn.error;
     div.append(e);
+    if (turn.needLogin) {
+      const b = el('button', 'relogin interactive');
+      b.textContent = turn.reloginOpened ? T('ov.reloginOpened') : T('ov.relogin');
+      b.disabled = !!turn.reloginOpened;
+      b.addEventListener('click', async () => {
+        await api.relogin(turn.needLogin);
+        turn.reloginOpened = true;
+        renderTurn(turn);
+      });
+      div.append(b);
+    }
     return;
   }
   const streaming = !turn.done || turn.shown < turn.target.length;

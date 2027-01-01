@@ -55,6 +55,7 @@
       'agent.timeout': 'The answer took too long, so it was stopped. Try again.',
       'agent.noResponse': 'Could not read a response from {product}. Check that it is installed and signed in, and that the path in Settings is correct.\n{detail}',
       'agent.exitCode': 'exit code {code}',
+      'agent.needLogin': '{product} is signed out. Click Sign in again, finish signing in in your browser, then ask again.',
       'agent.error': 'An error occurred.',
       'agent.errorStatus': 'An error occurred ({status}).',
       'install.unsupported': 'Automatic install is not available on this computer.',
@@ -150,6 +151,8 @@
       'ov.notFound': 'Could not find that sentence on the current screen.',
       'ov.codeSkipped': ' code omitted. ',
       'ov.pickFilesTitle': 'Choose files to send',
+      'ov.relogin': 'Sign in again',
+      'ov.reloginOpened': 'A sign-in window opened. When you are done, ask again.',
 
       // ---- settings ----
       'st.title': 'Stannum Settings',
@@ -336,6 +339,7 @@
       'agent.timeout': '답변이 너무 오래 걸려서 중단했습니다. 다시 시도하세요.',
       'agent.noResponse': '{product} 응답을 읽지 못했습니다. 설치와 로그인이 되어 있는지, 설정의 실행 경로가 맞는지 확인하세요.\n{detail}',
       'agent.exitCode': '종료 코드 {code}',
+      'agent.needLogin': '{product} 로그인이 풀렸습니다. 다시 로그인을 누르고 브라우저에서 로그인을 마친 뒤 다시 질문하세요.',
       'agent.error': '오류가 발생했습니다.',
       'agent.errorStatus': '오류가 발생했습니다 ({status}).',
       'install.unsupported': '이 컴퓨터에서는 자동 설치를 할 수 없습니다.',
@@ -427,6 +431,8 @@
       'ov.notFound': '지금 화면에서 그 문장을 찾지 못했습니다.',
       'ov.codeSkipped': ' 코드 생략. ',
       'ov.pickFilesTitle': '함께 보낼 파일 고르기',
+      'ov.relogin': '다시 로그인',
+      'ov.reloginOpened': '로그인 창을 열었습니다. 로그인을 마치면 다시 질문하세요.',
 
       'st.title': 'Stannum 설정',
       'st.version': '버전 {v}',

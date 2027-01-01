@@ -209,8 +209,13 @@ function makeParser(agent, onEvent) {
 }
 
 // ---------- Running ----------
+// Signed-out or expired sessions get their own message and a way to sign in again
+const NEED_LOGIN = /failed to authenticate|not (logged|signed) in|(log|sign) ?in again|auth login|codex login|login (has )?expired|session expired|reached its time limit|unauthori[sz]ed|invalid (api key|credentials)|please (log|sign) ?in|\b401\b/i;
 function runAgent(agent, { prompt, sessionId, model, path: exePath, webSearch, images, cwd, log }, onEvent = () => {}) {
   const meta = AGENTS[agent] || AGENTS.claude;
+  const loginAware = (detail) => (NEED_LOGIN.test(detail)
+    ? { error: `${t('agent.needLogin', { product: meta.product })}\n${detail.split('\n').filter(Boolean).slice(-1)[0].slice(0, 200)}`, needLogin: agent }
+    : { error: detail });
   if (!AGENTS[agent]) agent = 'claude';
   return new Promise((resolve) => {
     const args = buildArgs(agent, { model, sessionId, webSearch, images });
@@ -261,7 +266,7 @@ function runAgent(agent, { prompt, sessionId, model, path: exePath, webSearch, i
       clearTimeout(timer);
       handleLine(buf);
       if (timedOut) { resolve({ error: t('agent.timeout') }); return; }
-      if (st.error && !st.text) { resolve({ error: String(st.error) }); return; }
+      if (st.error && !st.text) { resolve(loginAware(String(st.error))); return; }
       if (!st.text && log) {
         const stderrText = Buffer.concat(err).toString('utf8').replace(/\x1b\[[0-9;]*m/g, '').trim();
         log(`${meta.product} empty answer`, `exit code ${code}`, stderrText.slice(0, 800), recent.join('\n'));
@@ -270,9 +275,8 @@ function runAgent(agent, { prompt, sessionId, model, path: exePath, webSearch, i
       const stderr = Buffer.concat(err).toString('utf8').replace(/\x1b\[[0-9;]*m/g, '').trim();
       const detail = (stderr || tail.join('\n') || t('agent.exitCode', { code })).slice(0, 600);
       log && log(`${meta.product} failed`, detail);
-      resolve({
-        error: t('agent.noResponse', { product: meta.product, detail }),
-      });
+      const out = loginAware(detail);
+      resolve(out.needLogin ? out : { error: t('agent.noResponse', { product: meta.product, detail }) });
     });
 
     child.stdin.on('error', () => {});
@@ -292,7 +296,7 @@ const INSTALL = {
   gemini: 'irm https://antigravity.google/cli/install.ps1 | iex',
 };
 // Signing in happens in the user's browser, so open the sign-in command in a new window
-const LOGIN = { claude: 'claude', codex: 'codex login', gemini: 'agy' };
+const LOGIN = { claude: 'claude auth login', codex: 'codex login', gemini: 'agy' };
 
 // Places to look right after install, before PATH picks it up
 function candidatePaths(id) {

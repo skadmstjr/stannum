@@ -1,5 +1,8 @@
-# Builds the Windows installer and publishes it to Releases when a v* tag is pushed (e.g. v1.1.0),
+# Builds the Windows installer and publishes it to Releases when a v* tag is pushed (e.g. v1.1.1),
 # or when run by hand from the Actions tab. Installed apps update themselves from these Releases.
+#
+# The build and the upload are separate steps: the upload replaces existing files (--clobber),
+# so running it again for the same version fills in anything a failed run left out.
 name: Release
 
 on:
@@ -10,16 +13,28 @@ on:
 permissions:
   contents: write
 
+concurrency:
+  group: release
+  cancel-in-progress: false
+
 jobs:
   windows:
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
         with:
           node-version: 22
           cache: npm
       - run: npm ci
-      - run: npm run release
+      - run: npm run dist
+      - name: Publish to Releases
+        shell: bash
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          V=$(node -p "require('./package.json').version")
+          if ! gh release view "v$V" > /dev/null 2>&1; then
+            gh release create "v$V" --target "$GITHUB_SHA" --title "Stannum $V" --generate-notes
+          fi
+          gh release upload "v$V" "dist/Stannum-Setup-$V.exe" "dist/Stannum-Setup-$V.exe.blockmap" dist/latest.yml --clobber

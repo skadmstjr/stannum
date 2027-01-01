@@ -13,7 +13,7 @@
 </p>
 
 <p align="center">
-  <img src="docs/answer.png" width="720" alt="Pointing at a chart makes an answer appear beside it like an annotation">
+  <img src="docs/demo.gif" width="720" alt="Press Alt+Q, click a chart, ask a question, and the answer streams in beside it while the source sentences get highlighted">
 </p>
 
 ---
@@ -246,6 +246,12 @@ The note window covers the whole screen only while you pick a point; after that 
 <summary><b>The connection check says "Not connected"</b></summary>
 
 Usually the sign-in is not finished yet. Click **Open sign-in** again, finish signing in in the browser, then click **Check**.
+</details>
+
+<details>
+<summary><b>The answer says the AI tool is signed out</b></summary>
+
+Subscription sign-ins expire from time to time. Click **Sign in again** under the message, finish signing in in your browser, then ask again. You can also sign in from Settings → **Setup Guide**.
 </details>
 
 <details>

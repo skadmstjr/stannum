@@ -17,6 +17,7 @@ contextBridge.exposeInMainWorld('stannum', {
   watchHighlights: (annId, rects) => ipcRenderer.send('watch-highlights', { annId, rects }),
   unwatchHighlights: (annId) => ipcRenderer.send('unwatch-highlights', { annId }),
   refindHighlights: (texts) => ipcRenderer.invoke('refind-highlights', { texts }),
+  relogin: (agent) => ipcRenderer.invoke('relogin', agent),
   onHighlightsStale: (cb) => ipcRenderer.on('highlights-stale', (_e, d) => cb(d)),
   openSettings: () => ipcRenderer.send('open-settings'),
   openSetup: () => ipcRenderer.send('open-setup'),
